@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stats — Yomie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/track.js"></script>
+  <style>
+    .stats-wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+
+    .stats-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 32px 0 12px;
+    }
+
+    /* ── Summary cards ── */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+    }
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .summary-val {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .summary-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* ── Heatmap ── */
+    .heatmap-section {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+      width: 100%;
+    }
+    .hm-day-labels {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-around;
+      flex-shrink: 0;
+    }
+    .hm-day-label {
+      font-size: 0.58rem;
+      color: var(--muted);
+      line-height: 1;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .heatmap-wrap {
+      flex: 1;
+      min-width: 0;
+    }
+    .heatmap {
+      display: grid;
+      grid-template-columns: repeat(53, 1fr);
+      grid-template-rows: repeat(7, 1fr);
+      grid-auto-flow: column;
+      gap: 2px;
+      width: 100%;
+      aspect-ratio: 53 / 7;
+    }
+    .hm-cell {
+      border-radius: 2px;
+      background: #1f1f1f;
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+    }
+    .hm-cell[data-tip]:hover::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 5px);
+      right: 0;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 0.68rem;
+      white-space: nowrap;
+      padding: 3px 7px;
+      border-radius: 4px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    /* Colour levels */
+    .hm-1 { background: #6e2424; }
+    .hm-2 { background: #a02d2d; }
+    .hm-3 { background: #cc3838; }
+    .hm-4 { background: #ee5050; }
+
+    .heatmap-legend {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 8px;
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="stats-wrap">
+
+  <div class="stats-section-label">Today</div>
+  <div class="summary-grid" id="today-grid">
+    <div class="summary-card"><div class="summary-val" id="t-kanji">—</div><div class="summary-label">Kanji reviewed</div></div>
+    <div class="summary-card"><div class="summary-val" id="t-vocab">—</div><div class="summary-label">Vocab reviewed</div></div>
+    <div class="summary-card"><div class="summary-val" id="t-review">—</div><div class="summary-label">Review time</div></div>
+    <div class="summary-card"><div class="summary-val" id="t-per-card">—</div><div class="summary-label">Avg / card</div></div>
+    <div class="summary-card"><div class="summary-val" id="t-active">—</div><div class="summary-label">Active time</div></div>
+  </div>
+
+  <div class="stats-section-label">All time</div>
+  <div class="summary-grid">
+    <div class="summary-card"><div class="summary-val" id="a-kanji">—</div><div class="summary-label">Kanji reviewed</div></div>
+    <div class="summary-card"><div class="summary-val" id="a-vocab">—</div><div class="summary-label">Vocab reviewed</div></div>
+    <div class="summary-card"><div class="summary-val" id="a-review">—</div><div class="summary-label">Total review time</div></div>
+    <div class="summary-card"><div class="summary-val" id="a-days">—</div><div class="summary-label">Days active</div></div>
+    <div class="summary-card"><div class="summary-val" id="a-streak">—</div><div class="summary-label">Current streak</div></div>
+  </div>
+
+  <div class="stats-section-label">Daily activity — cards reviewed</div>
+  <div class="heatmap-section">
+    <div class="hm-day-labels">
+      <div class="hm-day-label"></div>
+      <div class="hm-day-label">Mon</div>
+      <div class="hm-day-label"></div>
+      <div class="hm-day-label">Wed</div>
+      <div class="hm-day-label"></div>
+      <div class="hm-day-label">Fri</div>
+      <div class="hm-day-label"></div>
+    </div>
+    <div class="heatmap-wrap" id="heatmap-wrap">
+      <div class="heatmap" id="heatmap"></div>
+    </div>
+  </div>
+  <div class="heatmap-legend">
+    Less
+    <div class="hm-cell"></div>
+    <div class="hm-cell hm-1"></div>
+    <div class="hm-cell hm-2"></div>
+    <div class="hm-cell hm-3"></div>
+    <div class="hm-cell hm-4"></div>
+    More
+  </div>
+
+</div>
+
+<script>
+function fmt(seconds) {
+  if (!seconds) return '0s';
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+function level(cards) {
+  if (!cards) return '';
+  if (cards <= 4) return 'hm-1';
+  if (cards <= 12) return 'hm-2';
+  if (cards <= 25) return 'hm-3';
+  return 'hm-4';
+}
+
+async function load() {
+  const data = await fetch('/api/stats/history').then(r => r.json());
+  // Use local date, not UTC, so it matches the server's New York bucketing
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  const todayRow = data.find(d => d.date === today) || { cards: 0, kanji_cards: 0, vocab_cards: 0, active_seconds: 0, review_seconds: 0 };
+
+  // Today
+  document.getElementById('t-kanji').textContent    = todayRow.kanji_cards;
+  document.getElementById('t-vocab').textContent    = todayRow.vocab_cards;
+  document.getElementById('t-review').textContent   = fmt(todayRow.review_seconds);
+  document.getElementById('t-active').textContent   = fmt(todayRow.active_seconds);
+  const perCard = todayRow.cards > 0 ? Math.round(todayRow.review_seconds / todayRow.cards) : 0;
+  document.getElementById('t-per-card').textContent = perCard ? fmt(perCard) : '—';
+
+  // All time
+  const totalKanji  = data.reduce((s, d) => s + d.kanji_cards, 0);
+  const totalVocab  = data.reduce((s, d) => s + d.vocab_cards, 0);
+  const totalReview = data.reduce((s, d) => s + d.review_seconds, 0);
+  const daysActive  = data.filter(d => d.cards > 0).length;
+  document.getElementById('a-kanji').textContent  = totalKanji.toLocaleString();
+  document.getElementById('a-vocab').textContent  = totalVocab.toLocaleString();
+  document.getElementById('a-review').textContent = fmt(totalReview);
+  document.getElementById('a-days').textContent   = daysActive;
+
+  // Streak — consecutive days ending today with at least 1 card
+  let streak = 0;
+  for (let i = data.length - 1; i >= 0; i--) {
+    if (data[i].cards > 0) streak++;
+    else break;
+  }
+  document.getElementById('a-streak').textContent = streak + (streak === 1 ? ' day' : ' days');
+
+  // Heatmap — pad so it starts on a Sunday column
+  const firstDate = new Date(data[0].date + 'T00:00:00');
+  const startDow = firstDate.getDay();
+  const cells = [];
+  for (let i = 0; i < startDow; i++) cells.push(null);
+  data.forEach(d => cells.push(d));
+
+  const hm = document.getElementById('heatmap');
+  hm.innerHTML = cells.map(d => {
+    if (!d) return `<div class="hm-cell" style="visibility:hidden"></div>`;
+    const cls = level(d.cards);
+    const parts = [`${d.date}: ${d.cards} total`];
+    if (d.kanji_cards) parts.push(`${d.kanji_cards} kanji`);
+    if (d.vocab_cards) parts.push(`${d.vocab_cards} vocab`);
+    if (d.review_seconds) parts.push(`${fmt(d.review_seconds)} review`);
+    return `<div class="hm-cell ${cls}" data-tip="${parts.join(' · ')}"></div>`;
+  }).join('');
+}
+
+load();
+</script>
+</body>
+</html>

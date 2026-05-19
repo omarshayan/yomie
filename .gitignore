@@ -1,0 +1,25 @@
+# Secrets
+.env
+google-credentials.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Large assets — regenerate from DB
+static/audio/
+
+# Editor + OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log
+
+# Local notes / pdfs
+rtk.pdf

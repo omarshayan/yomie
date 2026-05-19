@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+psycopg2-binary
+python-dotenv
+anthropic
+boto3
+google-cloud-texttospeech
+fsrs
+requests

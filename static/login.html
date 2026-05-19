@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yomie — sign in</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .login-wrap {
+      max-width: 360px;
+      margin: 80px auto 0;
+      padding: 32px 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .login-wrap h1 {
+      font-size: 1.4rem;
+      margin-bottom: 6px;
+      color: var(--accent);
+    }
+    .login-wrap p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 22px;
+    }
+    .login-input {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      font-family: var(--ui);
+      font-size: 0.95rem;
+      color: var(--text);
+      outline: none;
+      margin-bottom: 12px;
+    }
+    .login-input:focus { border-color: var(--accent); }
+    .login-btn {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: white;
+      font-family: var(--ui);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .login-btn:hover { filter: brightness(1.1); }
+    .login-err {
+      font-size: 0.8rem;
+      color: var(--accent);
+      margin-top: 10px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+<div class="login-wrap">
+  <h1>Yomie</h1>
+  <p>Enter password to continue.</p>
+  <form id="f" method="POST" action="/login">
+    <input class="login-input" type="password" name="password" id="pw" placeholder="password" autofocus required>
+    <button class="login-btn" type="submit">Sign in</button>
+    <div class="login-err" id="err">Wrong password.</div>
+  </form>
+</div>
+<script>
+  if (new URLSearchParams(location.search).get('err')) {
+    document.getElementById('err').style.display = 'block';
+  }
+</script>
+</body>
+</html>

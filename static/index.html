@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yomie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/track.js"></script>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="list-container">
+  <div class="list-header">
+    <span class="list-title">Passages</span>
+    <span class="list-count" id="count"></span>
+    <div class="spacer"></div>
+    <button class="btn" id="btn-generate" onclick="generate()" style="display:none"></button>
+  </div>
+  <div id="gen-progress" style="display:none;margin-bottom:16px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
+    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px">
+      <div style="font-size:0.85rem;font-weight:600" id="gp-title">Generating…</div>
+      <div style="font-size:0.75rem;color:var(--muted)" id="gp-elapsed">0s</div>
+    </div>
+    <div style="font-size:0.78rem;color:var(--muted)" id="gp-stage">Starting</div>
+    <div style="height:3px;background:var(--bg);border-radius:2px;margin-top:10px;overflow:hidden">
+      <div id="gp-bar" style="height:100%;background:var(--accent);width:0%;transition:width 0.4s ease"></div>
+    </div>
+    <pre id="gp-log" style="display:none;margin-top:10px;padding:10px;background:var(--bg);border-radius:6px;font-size:0.72rem;line-height:1.5;color:var(--muted);white-space:pre-wrap;max-height:240px;overflow-y:auto"></pre>
+    <div id="gp-actions" style="display:none;margin-top:10px;gap:8px">
+      <button class="btn" onclick="generate()">Retry</button>
+      <button class="btn" onclick="dismissGenProgress()">Dismiss</button>
+    </div>
+  </div>
+  <div id="list"></div>
+</div>
+
+<script>
+// Pipeline stage names → rough percentage. Last value is "Done".
+const STAGES = [
+  ['Loading',                    3],
+  ['Scouting vocabulary',       10],
+  ['Generating passage',        30],
+  ['Proofreading',              55],
+  ['Attributing speakers',      62],
+  ['Annotating tokens',         72],
+  ['Generating sentence breakdowns', 85],
+  ['Generating audio',          93],
+  ['Done',                     100],
+];
+const TYPICAL_SECONDS = 60;
+let polling = null;
+
+async function load() {
+  const [passagesRes, arcRes, statusRes] = await Promise.all([
+    fetch('/api/passages'),
+    fetch('/api/arc/status'),
+    fetch('/api/generate/status'),
+  ]);
+  const passages = await passagesRes.json();
+  const arc = await arcRes.json();
+  const status = await statusRes.json();
+
+  document.getElementById('count').textContent = `${passages.length} passage${passages.length !== 1 ? 's' : ''}`;
+
+  const btn = document.getElementById('btn-generate');
+  if (!arc.complete) {
+    const label = arc.slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    btn.textContent = `Generate Ep. ${arc.next_episode + 1} — ${label}`;
+    btn.style.display = '';
+  }
+
+  const list = document.getElementById('list');
+  if (passages.length === 0) {
+    list.innerHTML = `<div class="empty">No passages yet.<br>Hit the button above to generate your first episode.</div>`;
+  } else {
+    list.innerHTML = passages.map(p => {
+      const date = new Date(p.generated_at).toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric'
+      });
+      return `
+        <div class="passage-card" onclick="location.href='/passage.html?id=${p.id}'">
+          <div class="passage-title">${p.title || 'Untitled'}</div>
+          <div class="passage-preview">${p.raw_text.slice(0, 80)}</div>
+          <div class="passage-meta"><span>${date}</span></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // If a generation is already running, attach to it
+  if (status.running) attachToGeneration(status);
+}
+
+async function generate() {
+  const btn = document.getElementById('btn-generate');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/generate', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed');
+    attachToGeneration(data);
+  } catch (e) {
+    btn.disabled = false;
+    alert('Could not start: ' + e.message);
+  }
+}
+
+function attachToGeneration(status) {
+  document.getElementById('btn-generate').disabled = true;
+  document.getElementById('gen-progress').style.display = '';
+  document.getElementById('gp-log').style.display = 'none';
+  document.getElementById('gp-actions').style.display = 'none';
+  document.getElementById('gp-title').textContent =
+    status.episode ? `Generating Ep. ${status.episode}…` : 'Generating…';
+  updateProgress(status);
+  if (polling) clearInterval(polling);
+  polling = setInterval(pollStatus, 1500);
+}
+
+function dismissGenProgress() {
+  document.getElementById('gen-progress').style.display = 'none';
+}
+
+function updateProgress(s) {
+  const elapsed = s.elapsed_seconds || 0;
+  document.getElementById('gp-elapsed').textContent =
+    `${elapsed}s elapsed · usually ~${TYPICAL_SECONDS}s`;
+
+  const stage = s.stage || 'Starting';
+  document.getElementById('gp-stage').textContent = stage;
+
+  // Pick percentage from stage, otherwise interpolate by elapsed time
+  let pct = STAGES.find(([name]) => name === stage)?.[1];
+  if (pct === undefined) pct = Math.min(95, (elapsed / TYPICAL_SECONDS) * 90);
+  document.getElementById('gp-bar').style.width = pct + '%';
+}
+
+async function pollStatus() {
+  const s = await fetch('/api/generate/status').then(r => r.json());
+  updateProgress(s);
+
+  if (s.passage_id) {
+    clearInterval(polling); polling = null;
+    document.getElementById('gp-bar').style.width = '100%';
+    location.href = `/passage.html?id=${s.passage_id}`;
+  } else if (s.error) {
+    clearInterval(polling); polling = null;
+    document.getElementById('gp-title').textContent = '× Generation failed';
+    document.getElementById('gp-stage').textContent = s.error.split('\n')[0];
+    if (s.log) {
+      const logEl = document.getElementById('gp-log');
+      logEl.style.display = 'block';
+      logEl.textContent = s.log;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    document.getElementById('gp-actions').style.display = 'flex';
+    document.getElementById('btn-generate').disabled = false;
+  } else if (!s.running) {
+    clearInterval(polling); polling = null;
+    document.getElementById('gen-progress').style.display = 'none';
+    document.getElementById('btn-generate').disabled = false;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

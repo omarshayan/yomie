@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yomie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/track.js"></script>
+  <style>
+    .grammar-chat {
+      display: none;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .chat-messages {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    /* Dialogue sentence speaker labels */
+    .sentence.speaker-other {
+      display: block;
+      border-left: 3px solid var(--accent);
+      padding-left: 10px;
+      margin: 4px 0;
+      font-style: italic;
+    }
+    .sentence.speaker-shaya {
+      display: block;
+      border-left: 3px solid var(--border);
+      padding-left: 10px;
+      margin: 4px 0;
+    }
+
+    /* Mini word tooltip — shown when breakdown sidebar is open */
+    .word-tooltip {
+      position: fixed;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.13);
+      z-index: 200;
+      max-width: 260px;
+      display: none;
+      pointer-events: none;
+    }
+    .wt-surface {
+      font-family: var(--jp);
+      font-size: 1.35rem;
+      font-weight: 500;
+      line-height: 1.2;
+      margin-bottom: 2px;
+    }
+    .wt-reading {
+      font-family: var(--jp);
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .wt-def {
+      font-size: 0.82rem;
+      color: var(--text);
+      line-height: 1.45;
+      margin-bottom: 6px;
+    }
+    .wt-kanji { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chat-msg {
+      font-size: 0.88rem;
+      line-height: 1.65;
+      padding: 9px 12px;
+      border-radius: 8px;
+      max-width: 92%;
+    }
+    .chat-msg.user {
+      background: var(--text);
+      color: var(--surface);
+      align-self: flex-end;
+    }
+    .chat-msg.assistant {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      align-self: flex-start;
+    }
+    .chat-msg.assistant.streaming { opacity: 0.85; }
+    .chat-input-row {
+      display: flex;
+      gap: 8px;
+    }
+    .chat-input {
+      flex: 1;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      font-family: var(--ui);
+      font-size: 0.88rem;
+      color: var(--text);
+      outline: none;
+    }
+    .chat-input:focus { border-color: var(--accent); }
+    .chat-send {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--ui);
+      font-size: 0.82rem;
+      cursor: pointer;
+      color: var(--text);
+      transition: background 0.1s;
+      white-space: nowrap;
+    }
+    .chat-send:hover { background: var(--bg); }
+    .chat-send:disabled { opacity: 0.4; cursor: default; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="reader-container" id="reader-container">
+  <h1 class="reader-title" id="reader-title"></h1>
+  <div class="reader-controls">
+    <button class="btn active" id="btn-furigana" onclick="toggleFurigana()">Furigana</button>
+    <button class="btn" id="btn-spaces" onclick="toggleSpaces()">Word gaps</button>
+    <button class="btn" id="btn-play" style="display:none" onclick="playFull()">▶ Play</button>
+    <button class="btn" id="btn-slow" onclick="toggleSlow()">Slow</button>
+  </div>
+  <div class="passage-text" id="passage-text"></div>
+</div>
+
+<!-- Mini word tooltip (shown over passage when breakdown sidebar is open) -->
+<div class="word-tooltip" id="word-tooltip">
+  <div class="wt-surface" id="wt-surface"></div>
+  <div class="wt-reading" id="wt-reading"></div>
+  <div class="wt-def" id="wt-def"></div>
+  <div class="wt-kanji" id="wt-kanji"></div>
+</div>
+
+<!-- Word card -->
+<div class="overlay" id="overlay" onclick="closeCard()"></div>
+<div class="word-card" id="word-card">
+  <div class="card-handle"></div>
+  <button class="card-close-btn" onclick="closeCard()">×</button>
+  <div class="card-top">
+    <span class="card-surface" id="card-surface"></span>
+    <span class="card-reading" id="card-reading"></span>
+    <span class="card-pos" id="card-pos"></span>
+    <button class="card-speak-btn" id="card-speak" onclick="speakWord(currentWord.surface, currentWord.reading)" title="Pronounce">▶</button>
+  </div>
+  <div class="card-kanji" id="card-kanji"></div>
+  <div class="card-definition" id="card-definition"></div>
+  <div class="card-base" id="card-base"></div>
+  <div class="card-pitch" id="card-pitch"></div>
+  <div id="card-steps"></div>
+  <div class="card-grammar" id="card-grammar"></div>
+  <button class="btn-anki" id="btn-anki" onclick="addToReview()">+ Add to Review</button>
+
+  <div class="grammar-chat" id="grammar-chat">
+    <div class="chat-messages" id="chat-messages"></div>
+    <div class="chat-input-row">
+      <input class="chat-input" id="chat-input" type="text" placeholder="Ask about this sentence…" onkeydown="if(event.key==='Enter')sendChat()">
+      <button class="chat-send" id="chat-send" onclick="sendChat()">Ask</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let tokens = [];
+let rawText = '';
+let sentenceBreakdowns = [];
+let sentenceSpeakers = [];
+let audioUrl = null;
+let sentenceAudioUrls = [];
+let currentAudio = null;
+let currentWord = null;
+let slowMode = false;
+let furiganaOn = true;
+let spacesOn = false;
+let activeToken = null;
+let kanjiMap = {};
+let passageId = null;
+let addedWords = new Set();
+let chatSentence = '';
+let chatBreakdown = '';
+let chatHistories = {};   // keyed by sentence index, persists until page unload
+let currentSentenceIdx = -1;
+let breakdownMode = false;
+let activeTooltipIdx = null;
+
+// ── Pitch accent ──────────────────────────────────────────
+
+function getMoras(reading) {
+  const smalls = /[ぁぃぅぇぉゃゅょァィゥェォャュョ]/;
+  const moras = [];
+  for (let i = 0; i < reading.length; i++) {
+    if (i + 1 < reading.length && smalls.test(reading[i + 1])) {
+      moras.push(reading[i] + reading[i + 1]);
+      i++;
+    } else {
+      moras.push(reading[i]);
+    }
+  }
+  return moras;
+}
+
+function renderPitch(accent, reading) {
+  if (accent === null || accent === undefined || !reading) return '';
+  const labels = ['flat (heiban)', 'drops after 1st mora', 'drops after 2nd mora',
+                  'drops after 3rd mora', 'drops after 4th mora'];
+  const label = labels[accent] || `drops after ${accent}th mora`;
+  const num = accent === 0 ? '⓪' : `${accent}`;
+  return `Pitch: ${num} — ${label}`;
+}
+
+// ── Token rendering ───────────────────────────────────────
+
+function renderToken(tok, idx) {
+  const isPunct = /^[。、！？「」『』・…〜ー\s]+$/.test(tok.surface);
+  if (isPunct) {
+    return `<span class="punct">${tok.surface}</span>`;
+  }
+
+  const needsFurigana = tok.reading && tok.reading !== tok.surface;
+  const inner = needsFurigana
+    ? `<ruby>${tok.surface}<rt>${tok.reading}</rt></ruby>`
+    : tok.surface;
+
+  return `<span class="token" data-idx="${idx}" onclick="showCard(${idx})">${inner}</span>`;
+}
+
+function groupTokensBySentence() {
+  const parts = rawText.match(/[^。！？]+[。！？]?/g) || [rawText];
+  const groups = [];
+  let tokIdx = 0;
+
+  for (const part of parts) {
+    const group = [];
+    let pos = 0;
+    while (tokIdx < tokens.length) {
+      const surf = tokens[tokIdx].surface;
+      const found = part.indexOf(surf, pos);
+      if (found === -1) break;
+      group.push(tokIdx);
+      pos = found + surf.length;
+      tokIdx++;
+    }
+    if (group.length) groups.push(group);
+  }
+
+  // Attach any trailing tokens to the last group
+  if (tokIdx < tokens.length) {
+    const last = groups[groups.length - 1] || [];
+    while (tokIdx < tokens.length) last.push(tokIdx++);
+  }
+  return groups;
+}
+
+function renderPassage() {
+  const el = document.getElementById('passage-text');
+  el.className = 'passage-text' + (furiganaOn ? '' : ' no-furigana') + (spacesOn ? ' spaced' : '');
+
+  const groups = groupTokensBySentence();
+  const hasAnySpeakers = sentenceSpeakers.length > 0;
+  el.innerHTML = groups.map((group, si) => {
+    const hasAudio = !!sentenceAudioUrls[si];
+    const playBtn = hasAudio
+      ? `<button class="sentence-btn" onclick="playSentence(${si})" title="Play sentence">▶</button>`
+      : '';
+    const speaker = sentenceSpeakers[si] || '';
+    const cls = hasAnySpeakers && speaker
+      ? ` speaker-${speaker}`
+      : '';
+    return `<span class="sentence${cls}">` +
+      group.map(idx => renderToken(tokens[idx], idx)).join('') +
+      playBtn +
+      `<button class="sentence-btn" onclick="explainSentence(${si})" title="Full breakdown">≡</button>` +
+      `</span>`;
+  }).join('');
+}
+
+// ── Hover card ────────────────────────────────────────────
+
+function showMiniTooltip(idx) {
+  if (activeTooltipIdx === idx) { hideMiniTooltip(); return; }
+  activeTooltipIdx = idx;
+  const tok = tokens[idx];
+  document.getElementById('wt-surface').textContent = tok.surface;
+  document.getElementById('wt-reading').textContent =
+    (tok.reading && tok.reading !== tok.surface) ? tok.reading : '';
+  document.getElementById('wt-def').textContent = tok.definition || '';
+  const kanjiEl = document.getElementById('wt-kanji');
+  const kanjiChars = [...(tok.surface || '')].filter(c => kanjiMap[c]);
+  if (kanjiChars.length) {
+    kanjiEl.innerHTML = kanjiChars.map(c => {
+      const info = kanjiMap[c];
+      return `<span class="kanji-tag"><span class="kanji-char">${c}</span><span class="kanji-meta">#${info.rtk_index} ${info.keyword}</span></span>`;
+    }).join('');
+    kanjiEl.style.display = '';
+  } else {
+    kanjiEl.style.display = 'none';
+  }
+
+  const tt = document.getElementById('word-tooltip');
+  tt.style.visibility = 'hidden';
+  tt.style.display = 'block';
+  const ttH = tt.offsetHeight, ttW = tt.offsetWidth;
+  const el = document.querySelector(`[data-idx="${idx}"]`);
+  const rect = el.getBoundingClientRect();
+  let top = rect.top - ttH - 8;
+  if (top < 60) top = rect.bottom + 8;
+  let left = rect.left + rect.width / 2 - ttW / 2;
+  const rightLimit = window.innerWidth - (breakdownMode ? 420 : 0) - ttW - 8;
+  left = Math.max(8, Math.min(left, rightLimit));
+  tt.style.top = top + 'px';
+  tt.style.left = left + 'px';
+  tt.style.visibility = 'visible';
+}
+
+function hideMiniTooltip() {
+  document.getElementById('word-tooltip').style.display = 'none';
+  activeTooltipIdx = null;
+}
+
+function showCard(idx) {
+  if (breakdownMode) { showMiniTooltip(idx); return; }
+  if (activeToken !== null) {
+    document.querySelector(`[data-idx="${activeToken}"]`)?.classList.remove('active');
+  }
+  activeToken = idx;
+  document.querySelector(`[data-idx="${idx}"]`)?.classList.add('active');
+
+  const tok = tokens[idx];
+  currentWord = tok;
+
+  document.getElementById('card-speak').style.display = '';
+  document.getElementById('card-surface').textContent = tok.surface;
+  document.getElementById('card-reading').textContent =
+    tok.reading && tok.reading !== tok.surface ? tok.reading : '';
+  document.getElementById('card-pos').textContent = tok.pos || '';
+  document.getElementById('card-definition').textContent = tok.definition || '';
+
+  const kanjiEl = document.getElementById('card-kanji');
+  const kanjiChars = [...(tok.surface || '')].filter(c => kanjiMap[c]);
+  if (kanjiChars.length) {
+    kanjiEl.innerHTML = kanjiChars.map(c => {
+      const info = kanjiMap[c];
+      return `<span class="kanji-tag">
+        <span class="kanji-char">${c}</span>
+        <span class="kanji-meta">#${info.rtk_index} ${info.keyword || ''}</span>
+      </span>`;
+    }).join('');
+    kanjiEl.style.display = '';
+  } else {
+    kanjiEl.style.display = 'none';
+  }
+
+  const baseEl = document.getElementById('card-base');
+  if (tok.base && tok.base !== tok.surface) {
+    baseEl.textContent = `← ${tok.base}`;
+    baseEl.style.display = '';
+  } else {
+    baseEl.style.display = 'none';
+  }
+
+  const pitchEl = document.getElementById('card-pitch');
+  const pitchText = renderPitch(tok.pitch_accent, tok.reading);
+  if (pitchText) {
+    pitchEl.textContent = pitchText;
+    pitchEl.style.display = '';
+  } else {
+    pitchEl.style.display = 'none';
+  }
+
+  const stepsEl = document.getElementById('card-steps');
+  if (tok.steps && tok.steps.length > 0) {
+    stepsEl.innerHTML = `<div class="steps-label">Conjugation</div>` +
+      tok.steps.map(s => `
+        <div class="step">
+          ${s.from && s.to ? `<span class="step-forms">${s.from}<span class="step-arrow">→</span>${s.to}</span><br>` : ''}
+          <span class="step-rule">${s.rule}</span>
+          <span class="step-detail"> — ${s.detail}</span>
+        </div>
+      `).join('');
+    stepsEl.style.display = '';
+  } else {
+    stepsEl.style.display = 'none';
+  }
+
+  const grammarEl = document.getElementById('card-grammar');
+  if (tok.grammar_note) {
+    grammarEl.textContent = tok.grammar_note;
+    grammarEl.style.display = '';
+  } else {
+    grammarEl.style.display = 'none';
+  }
+
+  const ankiBtn = document.getElementById('btn-anki');
+  ankiBtn.style.display = '';
+  const frontWord = tok.base || tok.surface;
+  if (addedWords.has(tok.surface) || addedWords.has(frontWord)) {
+    ankiBtn.textContent = 'Added ✓';
+    ankiBtn.classList.add('added');
+    ankiBtn.disabled = true;
+  } else {
+    ankiBtn.textContent = '+ Add to Review';
+    ankiBtn.classList.remove('added');
+    ankiBtn.disabled = false;
+  }
+
+  document.getElementById('grammar-chat').style.display = 'none';
+  document.getElementById('word-card').classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('reader-container').classList.add('shifted');
+}
+
+function playAudio(url) {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+  currentAudio = new Audio(url);
+  currentAudio.playbackRate = slowMode ? 0.7 : 1.0;
+  currentAudio.play();
+}
+
+function playFull() { playAudio(audioUrl); }
+function playSentence(i) { playAudio(sentenceAudioUrls[i]); }
+
+function toggleSlow() {
+  slowMode = !slowMode;
+  document.getElementById('btn-slow').classList.toggle('active', slowMode);
+}
+
+function speakWord(surface, reading) {
+  const text = reading || surface;
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.lang = 'ja-JP';
+  utt.rate = slowMode ? 0.7 : 1.0;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utt);
+}
+
+function renderMarkdown(text) {
+  return text
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/^#{1,3} (.+)$/gm, '<h4>$1</h4>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/\n\n/g, '<br><br>')
+    .replace(/\n/g, '<br>');
+}
+
+function explainSentence(sentenceIdx) {
+  if (activeToken !== null) {
+    document.querySelector(`[data-idx="${activeToken}"]`)?.classList.remove('active');
+    activeToken = null;
+  }
+
+  const groups = groupTokensBySentence();
+  const sentence = groups[sentenceIdx].map(i => tokens[i].surface).join('');
+  const breakdown = sentenceBreakdowns[sentenceIdx];
+
+  currentWord = null;
+  document.getElementById('card-surface').textContent = 'Sentence breakdown';
+  document.getElementById('card-reading').textContent = sentence;
+  document.getElementById('card-pos').textContent = '';
+  document.getElementById('card-speak').style.display = 'none';
+  document.getElementById('card-kanji').style.display = 'none';
+  document.getElementById('card-base').style.display = 'none';
+  document.getElementById('card-pitch').style.display = 'none';
+  document.getElementById('card-steps').style.display = 'none';
+  document.getElementById('card-grammar').style.display = 'none';
+  document.getElementById('btn-anki').style.display = 'none';
+
+  const defEl = document.getElementById('card-definition');
+  defEl.innerHTML = breakdown ? renderMarkdown(breakdown) : 'No breakdown available — regenerate this passage.';
+
+  breakdownMode = true;
+  hideMiniTooltip();
+  // Show grammar chat for sentence breakdowns
+  chatSentence = sentence;
+  chatBreakdown = breakdown || '';
+  currentSentenceIdx = sentenceIdx;
+
+  // Restore saved chat history for this sentence (persists for the page session)
+  const saved = chatHistories[sentenceIdx];
+  const messagesEl = document.getElementById('chat-messages');
+  messagesEl.innerHTML = '';
+  if (saved) {
+    saved.bubbles.forEach(b => {
+      const div = document.createElement('div');
+      div.className = `chat-msg ${b.role}`;
+      div.innerHTML = b.role === 'assistant' ? renderMarkdown(b.content) : '';
+      if (b.role === 'user') div.textContent = b.content;
+      messagesEl.appendChild(div);
+    });
+  }
+  document.getElementById('chat-input').value = '';
+  document.getElementById('grammar-chat').style.display = 'block';
+
+  document.getElementById('word-card').classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('reader-container').classList.add('shifted');
+}
+
+function getSentenceGroup(tokenIdx) {
+  const groups = groupTokensBySentence();
+  for (const group of groups) {
+    if (group.includes(tokenIdx)) return group;
+  }
+  return [];
+}
+
+function buildSentenceRuby(group) {
+  const punct = /^[。、！？「」『』・…〜ー\s]+$/;
+  return group.map(i => {
+    const t = tokens[i];
+    if (punct.test(t.surface)) return t.surface;
+    if (t.reading && t.reading !== t.surface) {
+      return `<ruby>${t.surface}<rt>${t.reading}</rt></ruby>`;
+    }
+    return t.surface;
+  }).join('');
+}
+
+async function addToReview() {
+  if (!currentWord) return;
+  const btn = document.getElementById('btn-anki');
+  const surface = currentWord.surface;
+  const base = (currentWord.base && currentWord.base !== surface) ? currentWord.base : '';
+  const frontWord = base || surface;
+  if (addedWords.has(surface) || addedWords.has(frontWord)) return;
+
+  btn.textContent = 'Adding…';
+  btn.disabled = true;
+
+  // Find the sentence containing the active token
+  const groups = groupTokensBySentence();
+  let sentenceIdx = -1;
+  let sentencePlain = '';
+  let sentenceHtml = '';
+  for (let si = 0; si < groups.length; si++) {
+    if (groups[si].includes(activeToken)) {
+      sentenceIdx = si;
+      sentencePlain = groups[si].map(i => tokens[i].surface).join('');
+      sentenceHtml = groups[si].map(i => {
+        const t = tokens[i];
+        if (!t.reading || t.reading === t.surface) return t.surface;
+        return `<ruby>${t.surface}<rt>${t.reading}</rt></ruby>`;
+      }).join('');
+      break;
+    }
+  }
+
+  // Build kanji entries for chars in the word
+  const kanjiEntries = [...(surface || '')].filter(c => kanjiMap[c]).map(c => ({
+    character: c,
+    rtk_index: kanjiMap[c].rtk_index,
+    keyword: kanjiMap[c].keyword,
+  }));
+
+  try {
+    const res = await fetch('/api/vocab/add', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        surface,
+        reading: currentWord.base_reading || currentWord.reading || surface,
+        definition: currentWord.base_definition || currentWord.definition || '',
+        base,
+        base_reading: currentWord.base_reading || '',
+        base_definition: currentWord.base_definition || '',
+        pitch_accent: currentWord.pitch_accent ?? null,
+        sentence_plain: sentencePlain,
+        sentence_html: sentenceHtml,
+        sentence_audio_url: sentenceIdx >= 0 ? (sentenceAudioUrls[sentenceIdx] || '') : '',
+        sentence_breakdown: sentenceIdx >= 0 ? (sentenceBreakdowns[sentenceIdx] || '') : '',
+        kanji_entries: kanjiEntries,
+        passage_id: passageId || '',
+        sentence_idx: sentenceIdx,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok && res.status !== 409) throw new Error(data.detail || 'Failed');
+    addedWords.add(frontWord);
+    btn.textContent = 'Added ✓';
+    btn.classList.add('added');
+  } catch (e) {
+    btn.textContent = '× Failed';
+    btn.disabled = false;
+    setTimeout(() => {
+      btn.textContent = '+ Add to Review';
+      btn.disabled = false;
+      btn.classList.remove('added');
+    }, 3000);
+  }
+}
+
+async function sendChat() {
+  const input = document.getElementById('chat-input');
+  const sendBtn = document.getElementById('chat-send');
+  const text = input.value.trim();
+  if (!text || sendBtn.disabled) return;
+
+  input.value = '';
+  sendBtn.disabled = true;
+
+  // Ensure history bucket exists for this sentence
+  if (!chatHistories[currentSentenceIdx]) {
+    chatHistories[currentSentenceIdx] = {messages: [], bubbles: []};
+  }
+  const hist = chatHistories[currentSentenceIdx];
+
+  // User bubble
+  const messagesEl = document.getElementById('chat-messages');
+  const userDiv = document.createElement('div');
+  userDiv.className = 'chat-msg user';
+  userDiv.textContent = text;
+  messagesEl.appendChild(userDiv);
+  hist.messages.push({role: 'user', content: text});
+  hist.bubbles.push({role: 'user', content: text});
+
+  // AI bubble (streaming)
+  const aiDiv = document.createElement('div');
+  aiDiv.className = 'chat-msg assistant streaming';
+  aiDiv.textContent = '…';
+  messagesEl.appendChild(aiDiv);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+
+  try {
+    const res = await fetch('/api/grammar-chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        sentence: chatSentence,
+        breakdown: chatBreakdown,
+        messages: hist.messages,
+      }),
+    });
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let aiText = '';
+    aiDiv.textContent = '';
+
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      aiText += decoder.decode(value, {stream: true});
+      aiDiv.innerHTML = renderMarkdown(aiText);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    aiDiv.classList.remove('streaming');
+    hist.messages.push({role: 'assistant', content: aiText});
+    hist.bubbles.push({role: 'assistant', content: aiText});
+  } catch (e) {
+    aiDiv.textContent = '× Error — check server logs';
+    aiDiv.classList.remove('streaming');
+  }
+
+  sendBtn.disabled = false;
+  input.focus();
+}
+
+function closeCard() {
+  if (activeToken !== null) {
+    document.querySelector(`[data-idx="${activeToken}"]`)?.classList.remove('active');
+    activeToken = null;
+  }
+  currentWord = null;
+  document.getElementById('word-card').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open');
+  document.getElementById('reader-container').classList.remove('shifted');
+  document.getElementById('grammar-chat').style.display = 'none';
+  // Chat history is preserved in chatHistories[sentenceIdx] — not cleared here
+  breakdownMode = false;
+  currentSentenceIdx = -1;
+  hideMiniTooltip();
+}
+
+// ── Toggles ───────────────────────────────────────────────
+
+function toggleFurigana() {
+  furiganaOn = !furiganaOn;
+  document.getElementById('btn-furigana').classList.toggle('active', furiganaOn);
+  renderPassage();
+}
+
+function toggleSpaces() {
+  spacesOn = !spacesOn;
+  document.getElementById('btn-spaces').classList.toggle('active', spacesOn);
+  renderPassage();
+}
+
+// ── Init ──────────────────────────────────────────────────
+
+async function load() {
+  const id = new URLSearchParams(location.search).get('id');
+  if (!id) { location.href = '/'; return; }
+  passageId = id;
+
+  const [kanjiRes, passageRes, addedRes] = await Promise.all([
+    fetch('/api/kanji'),
+    fetch(`/api/passages/${id}`),
+    fetch('/api/vocab/added'),
+  ]);
+  if (kanjiRes.ok) kanjiMap = await kanjiRes.json();
+  if (addedRes.ok) addedWords = new Set(await addedRes.json());
+  const res = passageRes;
+  if (!res.ok) { location.href = '/'; return; }
+
+  const passage = await res.json();
+  tokens = passage.tokens;
+  rawText = passage.raw_text;
+  sentenceBreakdowns = passage.sentence_breakdowns || [];
+  sentenceSpeakers = passage.sentence_speakers || [];
+  audioUrl = passage.audio_url || null;
+  sentenceAudioUrls = passage.sentence_audio_urls || [];
+  const title = passage.title || 'Untitled';
+
+  if (audioUrl) {
+    document.getElementById('btn-play').style.display = '';
+  }
+  document.title = title + ' — Yomie';
+  document.getElementById('reader-title').textContent = title;
+  renderPassage();
+}
+
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCard(); });
+document.addEventListener('click', e => {
+  if (activeTooltipIdx !== null && !e.target.closest('[data-idx]')) hideMiniTooltip();
+});
+
+// Re-sync addedWords when user tabs back (e.g. after deleting from vocab browser)
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden) {
+    const res = await fetch('/api/vocab/added');
+    if (res.ok) {
+      addedWords = new Set(await res.json());
+      if (currentWord) {
+        const frontWord = currentWord.base || currentWord.surface;
+        const btn = document.getElementById('btn-anki');
+        const isAdded = addedWords.has(currentWord.surface) || addedWords.has(frontWord);
+        btn.textContent = isAdded ? 'Added ✓' : '+ Add to Review';
+        btn.classList.toggle('added', isAdded);
+        btn.disabled = isAdded;
+      }
+    }
+  }
+});
+
+load();
+</script>
+</body>
+</html>

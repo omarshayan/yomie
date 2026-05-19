@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kanji — Yomie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/track.js"></script>
+  <style>
+    /* ── Kanji browser styles ────────────────── */
+
+    .kanji-layout {
+      padding: 24px 20px 80px;
+    }
+
+    .kanji-grid-panel {
+      max-width: 900px;
+    }
+
+    .grid-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      align-items: center;
+    }
+
+    .grid-info {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
+    /* Kanji grid */
+    .kanji-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+      gap: 6px;
+    }
+
+    .kgrid-cell {
+      aspect-ratio: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kgrid-cell:hover { border-color: var(--border-hover); background: var(--bg); }
+    .kgrid-cell.active { border-color: var(--accent); background: #fef5f5; }
+
+    .kgrid-cell.unlocked { background: var(--surface); }
+    .kgrid-cell.locked { background: var(--bg); opacity: 0.45; }
+
+    /* Maturity tints — only applied when body has .show-maturity */
+    body.show-maturity .kgrid-cell.mat-learning { background: #4a1818; }
+    body.show-maturity .kgrid-cell.mat-young    { background: #5a4220; }
+    body.show-maturity .kgrid-cell.mat-maturing { background: #2a4a2a; }
+    body.show-maturity .kgrid-cell.mat-mature   { background: #1a5a4a; }
+    body.show-maturity .kgrid-cell.mat-master   { background: #1a3a5a; }
+
+    /* Maturity legend */
+    .maturity-legend {
+      display: none;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      font-size: 0.7rem;
+      color: var(--muted);
+      align-items: center;
+    }
+    body.show-maturity .maturity-legend { display: flex; }
+    .ml-swatch {
+      width: 14px; height: 14px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+    }
+    .ml-item { display: flex; align-items: center; gap: 4px; }
+
+    .kgrid-char {
+      font-family: var(--jp);
+      font-size: 1.45rem;
+      line-height: 1;
+      position: relative;
+    }
+
+    .kgrid-num {
+      font-size: 0.55rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+
+    /* Pagination */
+    .pagination {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 20px;
+    }
+
+    /* Detail panel — fixed overlay, slides in from right / up from bottom */
+    .kanji-detail-panel {
+      position: fixed;
+      top: 61px;
+      right: 0;
+      width: 380px;
+      height: calc(100vh - 61px);
+      overflow-y: auto;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 28px 24px;
+      z-index: 150;
+      transform: translateX(110%);
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .kanji-detail-panel.open { transform: translateX(0); }
+
+    .detail-overlay {
+      display: none;
+      position: fixed;
+      inset: 61px 0 0 0;
+      background: rgba(0,0,0,0.25);
+      z-index: 140;
+      cursor: pointer;
+    }
+    .detail-overlay.open { display: block; }
+
+    .detail-close-btn {
+      position: absolute;
+      top: 14px; right: 16px;
+      background: none; border: none;
+      font-size: 1.3rem; color: var(--muted);
+      cursor: pointer; line-height: 1;
+    }
+    .detail-close-btn:hover { color: var(--text); }
+
+    .detail-handle { display: none; }
+
+    .detail-empty {
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: center;
+      margin-top: 60px;
+    }
+
+    .detail-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .detail-char {
+      font-family: var(--jp);
+      font-size: 4rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .detail-meta { flex: 1; }
+
+    .detail-num {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .detail-keyword {
+      font-size: 1.3rem;
+      font-weight: 700;
+      line-height: 1.2;
+      outline: none;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 1px 4px;
+      margin: -1px -4px;
+      cursor: text;
+    }
+    .detail-keyword:hover { border-color: var(--border); }
+    .detail-keyword:focus { border-color: var(--accent); background: var(--surface); }
+
+    .detail-keyword-custom {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .detail-status-badge {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      margin-top: 6px;
+      display: inline-block;
+    }
+    .badge-unlocked { background: #0d1f0d; color: #5ab85a; }
+    .badge-locked   { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+    .badge-review   { background: #0d1525; color: #4a8fd4; }
+    .badge-overdue  { background: #200d0d; color: #cc5555; }
+
+    .detail-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 16px 0 6px;
+    }
+
+    .detail-story {
+      font-size: 0.88rem;
+      line-height: 1.75;
+      color: var(--text);
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 12px 14px;
+      white-space: pre-wrap;
+    }
+    .editable-story { cursor: text; outline: none; border: 1px solid transparent; }
+    .editable-story:hover { border-color: var(--border); }
+    .editable-story:focus { border-color: var(--accent); background: var(--surface); }
+    .story-placeholder { color: var(--muted); font-style: italic; }
+
+    .detail-primitive {
+      font-size: 0.85rem;
+      line-height: 1.75;
+      color: var(--text);
+      background: #1c1700;
+      border-left: 3px solid #8b6914;
+      border-radius: 0 8px 8px 0;
+      padding: 12px 14px;
+      white-space: pre-wrap;
+    }
+
+    .detail-card-stats {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .detail-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 20px;
+    }
+
+    .detail-actions .btn {
+      flex: 1;
+      justify-content: center;
+    }
+
+    .btn-unlock {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+    .btn-unlock:hover { background: #9e2020; border-color: #9e2020; }
+
+    /* Primitives editor */
+    .primitives-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .prim-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px 3px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 0.82rem;
+    }
+    .prim-chip-text {
+      outline: none;
+      min-width: 20px;
+      background: none;
+      border: none;
+      font-family: var(--ui);
+      font-size: 0.82rem;
+      color: var(--text);
+    }
+    .prim-chip-remove {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1;
+      background: none;
+      border: none;
+      padding: 0 0 0 2px;
+    }
+    .prim-chip-remove:hover { color: var(--accent); }
+    .prim-add-btn {
+      padding: 3px 10px;
+      border-radius: 20px;
+      border: 1px dashed var(--border);
+      background: none;
+      font-size: 0.8rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .prim-add-btn:hover { border-color: var(--border-hover); color: var(--text); }
+
+    /* Primitive introduction callout */
+    .prim-intro-box {
+      font-size: 0.85rem;
+      line-height: 1.75;
+      color: var(--text);
+      background: #0d1525;
+      border-left: 3px solid #4a6fbb;
+      border-radius: 0 8px 8px 0;
+      padding: 12px 14px;
+      white-space: pre-wrap;
+      margin-bottom: 6px;
+    }
+    .prim-intro-edit {
+      width: 100%; box-sizing: border-box;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      font-family: var(--ui); font-size: 0.85rem;
+      color: var(--text); line-height: 1.6;
+      resize: vertical; min-height: 80px;
+      outline: none; display: none;
+    }
+    .prim-intro-edit:focus { border-color: #4a6fbb; }
+    .prim-intro-toggle {
+      font-size: 0.72rem; color: var(--muted);
+      background: none; border: none; cursor: pointer;
+      padding: 0; text-decoration: underline;
+    }
+    .prim-intro-toggle:hover { color: var(--text); }
+
+    /* Generated story preview */
+    .story-preview {
+      font-size: 0.88rem;
+      line-height: 1.75;
+      color: var(--text);
+      background: #1c1700;
+      border-left: 3px solid #8b6914;
+      border-radius: 0 8px 8px 0;
+      padding: 12px 14px;
+      margin-top: 8px;
+      white-space: pre-wrap;
+      display: none;
+    }
+    .story-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 700px) {
+      .kanji-detail-panel {
+        top: auto; bottom: 0;
+        left: 0; right: 0;
+        width: 100%; height: 75vh;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        border-radius: 16px 16px 0 0;
+        transform: translateY(110%);
+        padding: 8px 20px 40px;
+      }
+      .kanji-detail-panel.open { transform: translateY(0); }
+      .detail-overlay { inset: 0; }
+      .detail-handle {
+        display: block;
+        width: 40px; height: 4px;
+        background: var(--border);
+        border-radius: 2px;
+        margin: 0 auto 16px;
+        cursor: grab;
+      }
+      .kanji-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="kanji-layout">
+  <div class="kanji-grid-panel">
+    <div id="daily-goal" style="margin-bottom:16px;padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px;flex-wrap:wrap">
+        <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted)">Today's additions</div>
+        <div id="dg-count" style="font-size:0.95rem;font-weight:700;color:var(--text)">— / 25</div>
+        <div id="dg-status" style="font-size:0.75rem;color:var(--muted);margin-left:auto"></div>
+      </div>
+      <div style="height:5px;background:var(--bg);border-radius:3px;overflow:hidden">
+        <div id="dg-bar" style="height:100%;width:0%;background:var(--accent);border-radius:3px;transition:width 0.3s ease,background 0.3s ease"></div>
+      </div>
+    </div>
+    <div class="grid-controls">
+      <button class="btn" id="btn-all" onclick="setFilter('all')">All</button>
+      <button class="btn" id="btn-unlocked" onclick="setFilter('unlocked')">Unlocked</button>
+      <button class="btn" id="btn-jump-locked" onclick="jumpToFirstLocked()" title="Jump to first locked kanji">→ Next locked</button>
+      <button class="btn" id="btn-maturity" onclick="toggleMaturity()" title="Color cells by FSRS maturity">Maturity</button>
+      <input type="search" id="kanji-search" placeholder="keyword, kanji, or primitive…"
+        style="flex:1;min-width:140px;padding:7px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-family:var(--ui);font-size:0.88rem;color:var(--text);"
+        oninput="applyFilters()">
+      <span class="grid-info" id="grid-info"></span>
+    </div>
+    <div class="maturity-legend">
+      <div class="ml-item"><div class="ml-swatch" style="background:#4a1818"></div>learning</div>
+      <div class="ml-item"><div class="ml-swatch" style="background:#5a4220"></div>young (&lt;7d)</div>
+      <div class="ml-item"><div class="ml-swatch" style="background:#2a4a2a"></div>maturing (7–30d)</div>
+      <div class="ml-item"><div class="ml-swatch" style="background:#1a5a4a"></div>mature (30–180d)</div>
+      <div class="ml-item"><div class="ml-swatch" style="background:#1a3a5a"></div>master (180d+)</div>
+      <div class="ml-item"><div class="ml-swatch" style="background:var(--bg);opacity:0.5"></div>locked</div>
+    </div>
+    <div class="kanji-grid" id="kanji-grid"></div>
+    <div class="pagination" id="pagination"></div>
+  </div>
+</div>
+
+<div class="detail-overlay" id="detail-overlay" onclick="closeDetail()"></div>
+<div class="kanji-detail-panel" id="detail-panel">
+  <div class="detail-handle" id="detail-handle"></div>
+  <button class="detail-close-btn" onclick="closeDetail()">×</button>
+</div>
+
+<script>
+// ── Detail panel open/close ───────────────────────────────
+function openDetail() {
+  document.getElementById('detail-panel').classList.add('open');
+  document.getElementById('detail-overlay').classList.add('open');
+}
+function closeDetail() {
+  document.getElementById('detail-panel').classList.remove('open');
+  document.getElementById('detail-overlay').classList.remove('open');
+  selectedChar = null;
+  document.querySelectorAll('.kgrid-cell.active').forEach(c => c.classList.remove('active'));
+}
+
+function wireSwipeHandle() {
+  const handle = document.getElementById('detail-handle');
+  if (!handle) return;
+  let y0 = 0;
+  handle.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, {passive: true});
+  handle.addEventListener('touchend', e => {
+    if (e.changedTouches[0].clientY - y0 > 60) closeDetail();
+  }, {passive: true});
+}
+
+// ── State ────────────────────────────────────────────────
+let currentPage = 1;
+const PER_PAGE = 2200;
+let filter = 'all';
+let selectedChar = null;
+let itemMap = {};       // rtk_index → item
+let allItems = [];      // full loaded set (pre-filter, pre-search)
+
+// ── Boot ─────────────────────────────────────────────────
+const DAILY_GOAL = 25;
+
+function logicalDateOf(iso) {
+  // Date string YYYY-MM-DD in user's local tz, with 4 AM rollover.
+  if (!iso) return null;
+  const d = new Date(new Date(iso).getTime() - 4 * 60 * 60 * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function updateDailyGoal() {
+  const today = logicalDateOf(new Date().toISOString());
+  const count = allItems.filter(i => i.date_unlocked && logicalDateOf(i.date_unlocked) === today).length;
+  const pct = Math.min(100, (count / DAILY_GOAL) * 100);
+  document.getElementById('dg-count').textContent = `${count} / ${DAILY_GOAL}`;
+  const bar = document.getElementById('dg-bar');
+  bar.style.width = pct + '%';
+  const status = document.getElementById('dg-status');
+  if (count >= DAILY_GOAL) {
+    bar.style.background = '#5ab85a';
+    status.textContent = `✓ goal hit (+${count - DAILY_GOAL} extra)`;
+    status.style.color = '#5ab85a';
+  } else {
+    bar.style.background = 'var(--accent)';
+    status.textContent = `${DAILY_GOAL - count} more to hit goal`;
+    status.style.color = 'var(--muted)';
+  }
+}
+
+async function loadGrid(page) {
+  currentPage = page;
+  const unlocked_only = filter === 'unlocked' ? '&unlocked_only=true' : '';
+  const res = await fetch(`/api/kanji/browse?page=${page}&per_page=${PER_PAGE}${unlocked_only}`);
+  const data = await res.json();
+  allItems = data.items;
+  itemMap = {};
+  allItems.forEach(item => { itemMap[item.rtk_index] = item; });
+  applyFilters();
+  updateDailyGoal();
+}
+
+function setFilter(f) {
+  filter = f;
+  document.getElementById('btn-all').classList.toggle('active', f === 'all');
+  document.getElementById('btn-unlocked').classList.toggle('active', f === 'unlocked');
+  document.getElementById('kanji-search').value = '';
+  loadGrid(1);
+}
+
+function applyFilters() {
+  const q = (document.getElementById('kanji-search').value || '').trim().toLowerCase();
+  let visible = allItems;
+  if (q) {
+    visible = allItems.filter(item => {
+      if ((item.character || '').includes(q)) return true;
+      if ((item.keyword || '').toLowerCase().includes(q)) return true;
+      if ((item.primitive_desc || '').toLowerCase().includes(q)) return true;
+      if ((item.primitive_intro || '').toLowerCase().includes(q)) return true;
+      if ((item.user_primitives || []).some(p => p.toLowerCase().includes(q))) return true;
+      return false;
+    });
+  }
+  renderFilteredGrid(visible, q);
+}
+
+// ── Grid rendering ────────────────────────────────────────
+function renderFilteredGrid(items, query) {
+  const total = query ? `${items.length} of ${allItems.length}` : `${allItems.length}`;
+  document.getElementById('grid-info').textContent = `${total} kanji`;
+
+  const grid = document.getElementById('kanji-grid');
+  grid.innerHTML = items.map(item => {
+    const char = item.character || '？';
+    let cls = 'kgrid-cell';
+    if (item.unlocked) {
+      cls += ' unlocked';
+      const m = maturityClass(item);
+      if (m) cls += ' ' + m;
+    } else {
+      cls += ' locked';
+    }
+    if (selectedChar === char) cls += ' active';
+    return `<div class="${cls}" data-idx="${item.rtk_index}">
+        <span class="kgrid-char">${char}</span>
+        <span class="kgrid-num">${item.rtk_index}</span>
+      </div>`;
+  }).join('');
+
+  grid.onclick = e => {
+    const cell = e.target.closest('.kgrid-cell');
+    if (!cell) return;
+    const idx = parseInt(cell.dataset.idx, 10);
+    const item = itemMap[idx];
+    if (!item) return;
+    selectedChar = item.character || '？';
+    grid.querySelectorAll('.kgrid-cell').forEach(c => c.classList.remove('active'));
+    cell.classList.add('active');
+    renderDetail(item);
+  };
+
+  document.getElementById('pagination').innerHTML = '';
+}
+
+function toggleMaturity() {
+  document.body.classList.toggle('show-maturity');
+  document.getElementById('btn-maturity').classList.toggle('active');
+}
+
+function maturityClass(item) {
+  if (!item.unlocked) return '';
+  const state = item.card_state;
+  const days = item.scheduled_days;
+  if (!state || state === 'learning' || state === 'new') return 'mat-learning';
+  if (days == null || days < 7) return 'mat-young';
+  if (days < 30) return 'mat-maturing';
+  if (days < 180) return 'mat-mature';
+  return 'mat-master';
+}
+
+function jumpToFirstLocked() {
+  // Clear search/filter so we're in full 'all' view
+  if (filter !== 'all') {
+    filter = 'all';
+    document.getElementById('btn-all').classList.add('active');
+    document.getElementById('btn-unlocked').classList.remove('active');
+  }
+  document.getElementById('kanji-search').value = '';
+
+  const firstLocked = allItems.find(item => !item.unlocked);
+  if (!firstLocked) { alert('All kanji are unlocked!'); return; }
+
+  applyFilters();
+
+  // Give the grid a moment to render, then scroll to that cell
+  requestAnimationFrame(() => {
+    const cell = document.querySelector(`.kgrid-cell[data-idx="${firstLocked.rtk_index}"]`);
+    if (cell) {
+      cell.scrollIntoView({behavior: 'smooth', block: 'center'});
+      // Briefly highlight it
+      cell.style.outline = '2px solid var(--accent)';
+      setTimeout(() => { cell.style.outline = ''; }, 1200);
+    }
+    selectedChar = firstLocked.character;
+    document.querySelectorAll('.kgrid-cell').forEach(c => c.classList.remove('active'));
+    if (cell) cell.classList.add('active');
+    renderDetail(firstLocked);
+  });
+}
+
+// ── Detail panel ──────────────────────────────────────────
+let currentDetailItem = null;
+
+function renderDetail(item) {
+  const char = item.character || '？';
+  currentDetailItem = item;
+  openDetail();
+  wireSwipeHandle();
+  const panel = document.getElementById('detail-panel');
+  const keyword = item.keyword || '(no keyword)';
+
+  let badgeHtml = '';
+  if (!item.unlocked) {
+    badgeHtml = `<span class="detail-status-badge badge-locked">locked</span>`;
+  } else if (item.card_state === 'review') {
+    const due = item.due_at ? new Date(item.due_at) : null;
+    const overdue = due && due < new Date();
+    badgeHtml = `<span class="detail-status-badge ${overdue ? 'badge-overdue' : 'badge-review'}">${overdue ? 'overdue' : 'in review'}</span>`;
+  } else {
+    badgeHtml = `<span class="detail-status-badge badge-unlocked">unlocked</span>`;
+  }
+
+  const story = item.story || '';
+  const primitive = item.primitive_desc || '';
+
+  let statsHtml = '';
+  if (item.unlocked) {
+    const fmtDate = d => d ? new Date(d).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}) : '—';
+    const daysFromNow = d => {
+      if (!d) return null;
+      const diff = (new Date(d) - new Date()) / (1000 * 60 * 60 * 24);
+      if (diff < 0) return `${Math.abs(Math.round(diff))} day(s) overdue`;
+      if (diff < 1) return 'due today';
+      return `in ${Math.round(diff)} day(s)`;
+    };
+    const matLabel = (() => {
+      if (!item.card_state || item.card_state === 'learning') return 'learning';
+      const d = item.scheduled_days;
+      if (d == null || d < 7) return 'young';
+      if (d < 30) return 'maturing';
+      if (d < 180) return 'mature';
+      return 'master';
+    })();
+    const intervalStr = item.scheduled_days != null && item.scheduled_days > 0
+      ? ` · ${item.scheduled_days}d interval` : '';
+    statsHtml = `<div class="detail-card-stats" style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:10px">
+      <span>Maturity:</span><span style="color:var(--text)">${matLabel}${intervalStr}</span>
+      <span>Next due:</span><span style="color:var(--text)">${fmtDate(item.due_at)}${daysFromNow(item.due_at) ? ` <span style="color:var(--muted)">(${daysFromNow(item.due_at)})</span>` : ''}</span>
+      <span>Unlocked:</span><span style="color:var(--text)">${fmtDate(item.date_unlocked)}</span>
+    </div>`;
+  }
+
+  const primsSection = item.unlocked ? `
+    <div class="detail-section-label">Primitives <span style="font-size:0.65rem;color:var(--muted);font-weight:400;text-transform:none">(your names for the components)</span></div>
+    <div class="primitives-wrap" id="prim-list"></div>
+    <div style="display:flex;gap:6px;margin-bottom:12px">
+      <button class="btn" id="btn-gen-story" style="flex:1">✦ Suggest story</button>
+    </div>
+    <div class="story-preview" id="story-preview"></div>
+    <div class="story-actions" id="story-actions" style="display:none">
+      <button class="btn btn-unlock" id="btn-use-story">Use this story</button>
+      <button class="btn" id="btn-regen-story">Try again</button>
+    </div>
+  ` : '';
+
+  const primIntro = item.primitive_intro || '';
+  panel.innerHTML = `
+    <div class="detail-handle" id="detail-handle"></div>
+    <button class="detail-close-btn" onclick="closeDetail()">×</button>
+    ${primIntro ? `
+    <div class="detail-section-label">Primitive introduced here</div>
+    <div class="prim-intro-box" id="prim-intro-display">${esc(primIntro)}</div>` : ''}
+    <div class="detail-section-label" style="display:flex;align-items:center;gap:8px">
+      Primitive note
+      <button class="prim-intro-toggle" onclick="togglePrimIntroEdit(${item.rtk_index})">${primIntro ? 'edit' : '+ add'}</button>
+    </div>
+    <textarea class="prim-intro-edit" id="prim-intro-edit" placeholder="Paste RTK primitive introduction here…">${esc(primIntro)}</textarea>
+    <div id="prim-intro-actions" style="display:none;gap:6px;margin-bottom:12px">
+      <button class="btn" onclick="savePrimIntro(${item.rtk_index})">Save</button>
+      <button class="btn" onclick="togglePrimIntroEdit(${item.rtk_index})">Cancel</button>
+    </div>
+    <div class="detail-header">
+      <div class="detail-char">${char}</div>
+      <div class="detail-meta">
+        <div class="detail-num">#${item.rtk_index}</div>
+        <div class="detail-keyword" id="detail-keyword" contenteditable="true" data-char="${char}" spellcheck="false">${esc(keyword)}</div>
+        ${badgeHtml}
+      </div>
+    </div>
+    <div class="detail-section-label">Story</div>
+    <div class="detail-story${item.unlocked ? ' editable-story' : ''}" id="current-story"
+      ${item.unlocked ? 'contenteditable="true" data-char="' + char + '"' : ''}>${story || '<span class="story-placeholder">No story yet — generate one below or type here</span>'}</div>
+    ${primitive ? `<div class="detail-section-label">✦ New primitive introduced</div>
+      <div class="detail-primitive">${esc(primitive)}</div>` : ''}
+    ${statsHtml}
+    ${primsSection}
+    <div class="detail-actions">
+      ${!item.unlocked
+        ? `<button class="btn btn-unlock" id="btn-unlock-action">Unlock</button>`
+        : `<button class="btn" onclick="location.href='/review.html'">Review now</button>`
+      }
+    </div>
+  `;
+
+  wireSwipeHandle();
+
+  // Keyword inline editing — works for any kanji
+  const kwEl = document.getElementById('detail-keyword');
+  if (kwEl) {
+    kwEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kwEl.blur(); } });
+    kwEl.addEventListener('blur', () => {
+      const newKw = kwEl.textContent.trim();
+      if (!newKw || newKw === (currentDetailItem?.keyword || '')) return;
+      if (currentDetailItem) currentDetailItem.keyword = newKw;
+      // Update itemMap so grid re-render reflects change
+      const mapItem = itemMap[item.rtk_index];
+      if (mapItem) mapItem.keyword = newKw;
+      fetch('/api/kanji/save-keyword', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({character: char, keyword: newKw}),
+      });
+    });
+  }
+
+  if (!item.unlocked) {
+    document.getElementById('btn-unlock-action').addEventListener('click', () => unlockKanji(char));
+  }
+  if (item.unlocked) {
+    renderPrimChips(char, item.user_primitives || []);
+    document.getElementById('btn-gen-story').addEventListener('click', () => generateStory(char, keyword));
+    const storyEl = document.getElementById('current-story');
+    if (storyEl) {
+      storyEl.addEventListener('focus', () => {
+        if (storyEl.querySelector('.story-placeholder')) storyEl.innerHTML = '';
+      });
+      storyEl.addEventListener('blur', () => {
+        const text = storyEl.textContent.trim();
+        if (!text) { storyEl.innerHTML = '<span class="story-placeholder">No story yet — generate one below or type here</span>'; return; }
+        if (currentDetailItem) currentDetailItem.story = text;
+        fetch('/api/kanji/save-story', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({character: char, story: text}),
+        });
+      });
+      storyEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); storyEl.blur(); } });
+    }
+  }
+}
+
+// ── Primitive chips ────────────────────────────────────────
+function renderPrimChips(char, prims) {
+  const wrap = document.getElementById('prim-list');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  prims.forEach((p, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'prim-chip';
+    const txt = document.createElement('span');
+    txt.className = 'prim-chip-text';
+    txt.contentEditable = 'true';
+    txt.dataset.i = i;
+    txt.textContent = p;
+    const rm = document.createElement('button');
+    rm.className = 'prim-chip-remove';
+    rm.textContent = '×';
+    rm.addEventListener('click', () => {
+      prims.splice(i, 1);
+      if (currentDetailItem) currentDetailItem.user_primitives = prims;
+      savePrimitives(char, prims);
+      renderPrimChips(char, prims);
+    });
+    txt.addEventListener('blur', () => {
+      prims[i] = txt.textContent.trim() || prims[i];
+      if (currentDetailItem) currentDetailItem.user_primitives = prims;
+      savePrimitives(char, prims);
+    });
+    txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); txt.blur(); } });
+    chip.appendChild(txt);
+    chip.appendChild(rm);
+    wrap.appendChild(chip);
+  });
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'prim-add-btn';
+  addBtn.textContent = '+ add';
+  addBtn.addEventListener('click', () => {
+    prims.push('primitive');
+    if (currentDetailItem) currentDetailItem.user_primitives = prims;
+    savePrimitives(char, prims);
+    renderPrimChips(char, prims);
+    const chips = wrap.querySelectorAll('.prim-chip-text');
+    if (chips.length) { chips[chips.length-1].focus(); selectAll(chips[chips.length-1]); }
+  });
+  wrap.appendChild(addBtn);
+}
+
+function selectAll(el) {
+  const r = document.createRange(); r.selectNodeContents(el);
+  const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+
+async function savePrimitives(char, prims) {
+  await fetch('/api/kanji/save-primitives', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({character: char, primitives: prims}),
+  });
+}
+
+// ── Story generation ───────────────────────────────────────
+async function generateStory(char, keyword) {
+  const prims = currentDetailItem?.user_primitives || [];
+  const preview = document.getElementById('story-preview');
+  const actions = document.getElementById('story-actions');
+  const btn = document.getElementById('btn-gen-story');
+
+  btn.textContent = 'Generating…';
+  btn.disabled = true;
+  preview.style.display = 'block';
+  preview.textContent = '';
+  if (actions) actions.style.display = 'none';
+
+  let generated = '';
+  try {
+    const res = await fetch('/api/kanji/generate-story', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({character: char, keyword, primitives: prims}),
+    });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      generated += decoder.decode(value, {stream: true});
+      preview.textContent = generated;
+    }
+    if (actions) {
+      actions.style.display = 'flex';
+      document.getElementById('btn-use-story').onclick = () => acceptStory(char, generated);
+      document.getElementById('btn-regen-story').onclick = () => generateStory(char, keyword);
+    }
+  } catch(e) {
+    preview.textContent = '× Failed to generate';
+  }
+  btn.textContent = '✦ Suggest story';
+  btn.disabled = false;
+}
+
+async function acceptStory(char, text) {
+  await fetch('/api/kanji/save-story', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({character: char, story: text}),
+  });
+  if (currentDetailItem) currentDetailItem.story = text;
+  const el = document.getElementById('current-story');
+  if (el) { el.textContent = text; }
+  else {
+    document.getElementById('story-preview').insertAdjacentHTML('beforebegin',
+      `<div class="detail-section-label">Story</div><div class="detail-story" id="current-story">${esc(text)}</div>`);
+  }
+  document.getElementById('story-preview').style.display = 'none';
+  if (document.getElementById('story-actions'))
+    document.getElementById('story-actions').style.display = 'none';
+}
+
+async function unlockKanji(char) {
+  const btn = document.getElementById('btn-unlock-action');
+  if (btn) { btn.textContent = '…'; btn.disabled = true; }
+  try {
+    const res = await fetch('/api/kanji/unlock', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({character: char}),
+    });
+    if (!res.ok) throw new Error('failed');
+    await loadGrid(currentPage);
+    const dataRes = await fetch(`/api/kanji/${encodeURIComponent(char)}/data`);
+    const data = await dataRes.json();
+    renderDetail({
+      ...data,
+      unlocked: true,
+      keyword: data.keyword || data.rtk_keyword,
+      story: data.story || data.rtk_story,
+    });
+  } catch(e) {
+    if (btn) { btn.textContent = '× Failed'; btn.disabled = false; }
+  }
+}
+
+function togglePrimIntroEdit(rtkIndex) {
+  const edit = document.getElementById('prim-intro-edit');
+  const actions = document.getElementById('prim-intro-actions');
+  const showing = edit.style.display === 'block';
+  edit.style.display = showing ? 'none' : 'block';
+  actions.style.display = showing ? 'none' : 'flex';
+  if (!showing) edit.focus();
+}
+
+async function savePrimIntro(rtkIndex) {
+  const edit = document.getElementById('prim-intro-edit');
+  const description = edit.value.trim();
+  await fetch('/api/kanji/save-primitive-intro', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({rtk_index: rtkIndex, description}),
+  });
+  // Update display in place
+  const display = document.getElementById('prim-intro-display');
+  if (display) display.textContent = description;
+  // Update the cached item so re-opens show correctly
+  const item = itemMap[rtkIndex];
+  if (item) item.primitive_intro = description;
+  togglePrimIntroEdit(rtkIndex);
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;');
+}
+
+// Init
+setFilter('all');
+</script>
+</body>
+</html>

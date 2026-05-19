@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vocab — Yomie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/track.js"></script>
+  <style>
+    .vocab-wrap { max-width: 720px; margin: 0 auto; padding: 24px 20px 80px; }
+
+    .vocab-toolbar {
+      display: flex; gap: 10px; align-items: center;
+      margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .vocab-search {
+      flex: 1; min-width: 160px;
+      padding: 8px 12px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--surface);
+      font-family: var(--ui); font-size: 0.9rem; color: var(--text);
+    }
+    .vocab-count { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+
+    .vocab-list { display: flex; flex-direction: column; gap: 2px; }
+
+    .vocab-row {
+      display: grid;
+      grid-template-columns: 140px 1fr auto;
+      gap: 12px; align-items: start;
+      padding: 12px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.1s, border-left-color 0.1s;
+    }
+    /* Maturity tints on left border — only when toggled */
+    body.show-maturity .vocab-row.mat-learning { border-left-color: #a04545; }
+    body.show-maturity .vocab-row.mat-young    { border-left-color: #b89030; }
+    body.show-maturity .vocab-row.mat-maturing { border-left-color: #4a9a4a; }
+    body.show-maturity .vocab-row.mat-mature   { border-left-color: #4ac0a0; }
+    body.show-maturity .vocab-row.mat-master   { border-left-color: #5a9ad8; }
+
+    .maturity-legend {
+      display: none;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      font-size: 0.7rem;
+      color: var(--muted);
+      align-items: center;
+    }
+    body.show-maturity .maturity-legend { display: flex; }
+    .ml-swatch {
+      width: 14px; height: 14px;
+      border-radius: 3px;
+    }
+    .ml-item { display: flex; align-items: center; gap: 4px; }
+    .vocab-row:hover { background: var(--bg); }
+    .vocab-row.expanded { background: var(--bg); border-color: var(--accent); }
+
+    .vocab-word {
+      font-family: var(--jp); font-size: 1.4rem;
+      line-height: 1.3;
+    }
+    .vocab-reading {
+      font-size: 0.9rem; color: var(--muted);
+      font-family: var(--jp);
+    }
+    .vocab-def {
+      font-size: 0.88rem; color: var(--text);
+      line-height: 1.5; padding-top: 2px;
+    }
+    .vocab-state {
+      font-size: 0.7rem; color: var(--muted);
+      text-align: right; white-space: nowrap;
+      padding-top: 4px;
+    }
+    .vocab-state.review { color: #5ab85a; }
+    .vocab-state.learning { color: #b8860b; }
+
+    .vocab-detail {
+      grid-column: 1 / -1;
+      padding: 10px 0 4px;
+      border-top: 1px solid var(--border);
+      margin-top: 8px;
+      display: none;
+    }
+    .vocab-row.expanded .vocab-detail { display: block; }
+
+    .vocab-sentence {
+      font-family: var(--jp); font-size: 1.2rem;
+      line-height: 1.8; color: var(--text);
+      background: var(--surface); border-radius: 6px;
+      padding: 8px 12px; margin-bottom: 8px;
+    }
+    .vocab-kanji-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+
+    .vocab-actions { display: flex; gap: 8px; }
+    .btn-delete { color: #c0392b; border-color: #c0392b; }
+    .btn-delete:hover { background: #c0392b; color: white; }
+
+    .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="vocab-wrap">
+  <div class="vocab-toolbar">
+    <input class="vocab-search" id="search" type="search" placeholder="Search words or definitions…" oninput="render()">
+    <span class="vocab-count" id="count"></span>
+    <button class="btn" onclick="toggleMaturity()">Maturity</button>
+    <button class="btn" id="btn-fix" onclick="fixBases()">Fix definitions</button>
+    <button class="btn btn-delete" onclick="deleteAll()">Delete all</button>
+  </div>
+  <div class="maturity-legend">
+    <div class="ml-item"><div class="ml-swatch" style="background:#a04545"></div>learning</div>
+    <div class="ml-item"><div class="ml-swatch" style="background:#b89030"></div>young (&lt;7d)</div>
+    <div class="ml-item"><div class="ml-swatch" style="background:#4a9a4a"></div>maturing (7–30d)</div>
+    <div class="ml-item"><div class="ml-swatch" style="background:#4ac0a0"></div>mature (30–180d)</div>
+    <div class="ml-item"><div class="ml-swatch" style="background:#5a9ad8"></div>master (180d+)</div>
+  </div>
+  <div class="vocab-list" id="vocab-list"></div>
+</div>
+
+<script>
+let allCards = [];
+let expandedId = null;
+
+function toggleMaturity() {
+  document.body.classList.toggle('show-maturity');
+}
+
+function maturityClass(c) {
+  if (!c.state || c.state === 'learning' || c.state === 'new') return 'mat-learning';
+  const d = c.scheduled_days;
+  if (d == null || d < 7) return 'mat-young';
+  if (d < 30) return 'mat-maturing';
+  if (d < 180) return 'mat-mature';
+  return 'mat-master';
+}
+
+async function load() {
+  const res = await fetch('/api/vocab/list');
+  allCards = await res.json();
+  render();
+}
+
+function render() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const filtered = q ? allCards.filter(c => {
+    const cd = c.card_data || {};
+    return c.item_key.includes(q)
+      || (cd.reading || '').includes(q)
+      || (cd.definition || '').toLowerCase().includes(q)
+      || (cd.sentence_plain || '').includes(q);
+  }) : allCards;
+
+  document.getElementById('count').textContent = `${filtered.length} word${filtered.length !== 1 ? 's' : ''}`;
+
+  const list = document.getElementById('vocab-list');
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-state">No vocab cards yet.<br>Add words from a passage to start building your deck.</div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map(c => {
+    const cd = c.card_data || {};
+    const word = c.item_key;
+    const isInflected = cd.base && cd.surface && cd.base !== cd.surface;
+    const reading = cd.base_reading || (isInflected ? '' : (cd.reading && cd.reading !== word ? cd.reading : ''));
+    const def = cd.base_definition || (isInflected ? '' : cd.definition) || cd.definition || '';
+    const isExpanded = c.id === expandedId;
+
+    const stateLabel = c.state === 'review' ? 'mature' : c.state || 'new';
+    const due = c.due_at ? new Date(c.due_at) : null;
+    const dueStr = due ? due.toLocaleDateString('en-US', {month:'short', day:'numeric'}) : '';
+    const matCls = maturityClass(c);
+
+    const kanjiHtml = (cd.kanji_entries || []).map(k =>
+      `<span class="kanji-tag"><span class="kanji-char">${k.character}</span><span class="kanji-meta">#${k.rtk_index} ${k.keyword}</span></span>`
+    ).join('');
+
+    const audioPath = (cd.passage_id && cd.sentence_idx >= 0)
+      ? `/static/audio/${cd.passage_id}/s${cd.sentence_idx}.mp3` : '';
+
+    const fmtFull = d => d ? new Date(d).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}) : '—';
+    const daysFromNow = d => {
+      if (!d) return '';
+      const diff = (new Date(d) - new Date()) / (1000 * 60 * 60 * 24);
+      if (diff < 0) return `${Math.abs(Math.round(diff))}d overdue`;
+      if (diff < 1) return 'due today';
+      return `in ${Math.round(diff)}d`;
+    };
+    const matName = c.state === 'review'
+      ? (c.scheduled_days == null || c.scheduled_days < 7 ? 'young' :
+         c.scheduled_days < 30  ? 'maturing' :
+         c.scheduled_days < 180 ? 'mature' : 'master')
+      : (c.state || 'new');
+
+    return `<div class="vocab-row${isExpanded ? ' expanded' : ''} ${matCls}" data-id="${c.id}" onclick="toggle(${c.id})">
+      <div>
+        <div class="vocab-word">${word}</div>
+        ${reading ? `<div class="vocab-reading">${reading}</div>` : ''}
+      </div>
+      <div class="vocab-def">${esc(def)}</div>
+      <div class="vocab-state ${c.state}">${stateLabel}${dueStr ? ' · ' + dueStr : ''}</div>
+      <div class="vocab-detail">
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:0.78rem;margin-bottom:10px">
+          <span style="color:var(--muted)">Maturity:</span><span>${matName}${c.scheduled_days != null && c.scheduled_days > 0 ? ` · ${c.scheduled_days}d interval` : ''}</span>
+          <span style="color:var(--muted)">Next due:</span><span>${fmtFull(c.due_at)} <span style="color:var(--muted)">(${daysFromNow(c.due_at)})</span></span>
+        </div>
+        ${kanjiHtml ? `<div class="vocab-kanji-tags">${kanjiHtml}</div>` : ''}
+        ${cd.sentence_html ? `
+          <div class="vocab-sentence">${cd.sentence_html}
+            ${audioPath ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:8px" onclick="event.stopPropagation();playAudio('${audioPath}')">▶</button>` : ''}
+          </div>` : ''}
+        <div class="vocab-actions">
+          <button class="btn btn-delete" onclick="event.stopPropagation();deleteCard(${c.id}, '${esc(c.item_key)}')">Delete</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggle(id) {
+  expandedId = (expandedId === id) ? null : id;
+  render();
+}
+
+function playAudio(src) {
+  new Audio(src).play().catch(() => {});
+}
+
+async function deleteCard(id, key) {
+  if (!confirm(`Delete "${key}"?`)) return;
+  await fetch(`/api/vocab/delete/${id}`, {method: 'DELETE'});
+  allCards = allCards.filter(c => c.id !== id);
+  if (expandedId === id) expandedId = null;
+  render();
+}
+
+async function fixBases() {
+  const btn = document.getElementById('btn-fix');
+  btn.textContent = 'Fixing…';
+  btn.disabled = true;
+  const res = await fetch('/api/vocab/fix-bases', {method: 'POST'});
+  const data = await res.json();
+  btn.textContent = `Fix definitions`;
+  btn.disabled = false;
+  if (data.fixed > 0) {
+    await load();
+  }
+}
+
+async function deleteAll() {
+  if (!allCards.length) return;
+  if (!confirm(`Delete all ${allCards.length} vocab card${allCards.length !== 1 ? 's' : ''}? This cannot be undone.`)) return;
+  await fetch('/api/vocab/delete-all', {method: 'DELETE'});
+  allCards = [];
+  expandedId = null;
+  render();
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+load();
+</script>
+</body>
+</html>

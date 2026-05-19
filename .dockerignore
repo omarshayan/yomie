@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.git/
+.gitignore
+.DS_Store
+.claude/
+static/audio/
+rtk.pdf
+*.log
+install_omz.sh

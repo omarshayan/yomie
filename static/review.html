@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Review — Yomie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/track.js"></script>
+  <style>
+    @font-face {
+      font-family: 'StrokeOrder';
+      src: url('/fonts/StrokeOrder.ttf') format('truetype');
+    }
+
+    /* ── Review-specific styles ───────────────── */
+    :root {
+      --btn-again: #c0392b;
+      --btn-hard:  #e67e22;
+      --btn-good:  #27ae60;
+      --btn-easy:  #2980b9;
+    }
+
+    .review-wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 32px 20px 120px;
+    }
+
+    .review-progress {
+      width: 100%;
+      max-width: 480px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .progress-bar-wrap {
+      flex: 1;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.3s ease;
+    }
+
+    .review-count {
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* ── Flip card ──────────────────────────────── */
+
+    #review-area {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .flip-card-wrap {
+      width: 100%;
+      max-width: 480px;
+      perspective: 1200px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      min-height: 320px;
+    }
+
+    .flip-card {
+      width: 100%;
+      min-height: 320px;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .flip-card.flipped {
+      transform: rotateY(180deg);
+    }
+
+    .flip-front,
+    .flip-back {
+      position: absolute;
+      width: 100%;
+      min-height: 320px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 28px 24px;
+    }
+
+    .flip-back {
+      transform: rotateY(180deg);
+      overflow-y: auto;
+      max-height: 70vh;
+    }
+
+    /* Kanji front */
+    .card-front-keyword {
+      font-size: 1.6rem;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    /* Vocab front */
+    .card-front-char {
+      font-family: var(--jp);
+      font-size: 5rem;
+      line-height: 1.1;
+      margin-bottom: 12px;
+    }
+
+    /* Stroke order glyph */
+    .stroke-order-char {
+      font-family: 'StrokeOrder', var(--jp);
+      font-size: 5rem;
+      line-height: 1;
+    }
+    .kanji-back-chars {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      margin-bottom: 8px;
+      width: 100%;
+    }
+    .kanji-back-char-label {
+      font-size: 0.6rem;
+      color: var(--muted);
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-top: 2px;
+    }
+    .kanji-back-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .card-type-badge {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 8px;
+      margin-bottom: 8px;
+    }
+
+    .card-front-hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 16px;
+    }
+
+    /* Back side */
+    .back-keyword {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      text-align: center;
+      width: 100%;
+    }
+
+    .back-reading {
+      font-family: var(--jp);
+      font-size: 1.3rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .back-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 12px 0 4px;
+      width: 100%;
+    }
+
+    .back-story {
+      font-size: 0.88rem;
+      line-height: 1.7;
+      color: var(--text);
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 12px 14px;
+      width: 100%;
+      white-space: pre-wrap;
+    }
+
+    .back-primitive {
+      font-size: 0.82rem;
+      line-height: 1.65;
+      color: var(--muted);
+      padding: 8px 14px;
+      width: 100%;
+    }
+
+    .back-kanji-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      width: 100%;
+      margin-bottom: 8px;
+    }
+
+    /* Vocab back */
+    .back-definition {
+      font-size: 0.95rem;
+      line-height: 1.7;
+      color: var(--text);
+      width: 100%;
+    }
+
+    .back-sentence {
+      font-family: var(--jp);
+      font-size: 1.2rem;
+      line-height: 1.8;
+      color: var(--text);
+      padding: 10px 14px;
+      background: var(--bg);
+      border-radius: 8px;
+      width: 100%;
+    }
+
+    /* ── Rating buttons ─────────────────────────── */
+
+    .rating-row {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      gap: 8px;
+      margin-top: 20px;
+    }
+
+    .rating-btn {
+      flex: 1;
+      padding: 14px 6px;
+      border: none;
+      border-radius: 10px;
+      font-family: var(--ui);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: white;
+      transition: opacity 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .rating-btn:active { transform: scale(0.96); }
+
+    .rating-btn.again { background: var(--btn-again); }
+    .rating-btn.hard  { background: var(--btn-hard); }
+    .rating-btn.good  { background: var(--btn-good); }
+    .rating-btn.easy  { background: var(--btn-easy); }
+    .rating-btn:disabled { opacity: 0.4; cursor: default; }
+
+    .rating-label-sub {
+      display: block;
+      font-size: 0.65rem;
+      font-weight: 400;
+      opacity: 0.85;
+      margin-top: 2px;
+    }
+
+    .flip-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 12px;
+      text-align: center;
+    }
+
+    .card-actions-row {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      justify-content: flex-end;
+    }
+    .btn-bury { font-size: 0.78rem; color: var(--muted); }
+    .btn-undo { font-size: 0.78rem; }
+
+    .back-breakdown {
+      font-size: 0.82rem; line-height: 1.7;
+      color: var(--text); background: var(--bg);
+      border-radius: 8px; padding: 10px 14px;
+      margin-top: 8px; width: 100%;
+    }
+    .back-breakdown h4 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 10px 0 4px; }
+
+    .done-screen {
+      text-align: center;
+      padding: 60px 20px;
+    }
+    .done-screen h2 { font-size: 1.4rem; margin-bottom: 8px; }
+    .done-screen p  { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+
+    .back-sentence .word-highlight,
+    .back-sentence ruby.word-highlight {
+      text-decoration: underline;
+      text-decoration-color: var(--accent);
+      text-underline-offset: 4px;
+      text-decoration-thickness: 2px;
+      font-weight: 600;
+    }
+
+    /* Forecast bars */
+    .fc-bar {
+      flex: 1;
+      min-width: 0;
+      background: var(--border);
+      border-radius: 2px 2px 0 0;
+      position: relative;
+      transition: background 0.15s;
+      cursor: default;
+    }
+    .fc-bar.today { background: var(--accent); }
+    .fc-bar:hover { filter: brightness(1.3); z-index: 100; }
+    .fc-bar[data-tip]:hover::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: var(--bg);
+      font-size: 0.68rem;
+      white-space: nowrap;
+      padding: 3px 7px;
+      border-radius: 4px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .fc-bar-count {
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.58rem;
+      color: var(--muted);
+      line-height: 1;
+      margin-bottom: 1px;
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="review-wrap">
+
+  <div class="review-progress">
+    <div class="progress-bar-wrap">
+      <div class="progress-bar-fill" id="progress-bar" style="width:0%"></div>
+    </div>
+    <span class="review-count" id="review-count">loading…</span>
+  </div>
+
+  <div id="review-area"></div>
+
+  <div id="forecast-wrap" style="width:100%;max-width:540px;margin-top:48px;display:none">
+    <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin-bottom:8px">
+      Upcoming reviews
+    </div>
+    <div id="forecast-summary" style="font-size:0.8rem;color:var(--muted);margin-bottom:10px"></div>
+    <div id="forecast-chart" style="display:flex;align-items:flex-end;gap:2px;height:80px;border-bottom:1px solid var(--border);padding-bottom:2px"></div>
+    <div id="forecast-labels" style="display:flex;justify-content:space-between;margin-top:4px;font-size:0.62rem;color:var(--muted)"></div>
+  </div>
+
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────
+let queue = [];
+let totalCount = 0;
+let completed = new Set();   // unique card ids that have graduated (rated ≥ 2)
+let flipped = false;
+const deckType = new URLSearchParams(location.search).get('type') || '';
+let lastRated = null;  // {card, previousState} for undo
+let flipTime = 0;
+
+function doneCount() { return completed.size; }
+
+// ── Boot ─────────────────────────────────────────────────
+async function load() {
+  const typeParam = deckType ? `&card_type=${deckType}` : '';
+  const res = await fetch(`/api/review/due?limit=100${typeParam}`);
+  queue = await res.json();
+  totalCount = queue.length;
+  completed = new Set();
+  if (queue.length === 0) {
+    showDone();
+  } else {
+    renderCard(queue[0]);
+  }
+  loadForecast();
+}
+
+async function loadForecast() {
+  const t = deckType ? `card_type=${deckType}&` : '';
+  const data = await fetch(`/api/review/forecast?${t}days=30`).then(r => r.json());
+  const f = data.forecast;
+  if (!f || !f.length) return;
+
+  const today = f[0].count;
+  const week7 = f.slice(0, 7).reduce((s, d) => s + d.count, 0);
+  const week30 = f.reduce((s, d) => s + d.count, 0);
+  const label = deckType ? `${deckType}` : 'all';
+  document.getElementById('forecast-summary').innerHTML =
+    `<strong style="color:var(--text)">${today}</strong> today · ` +
+    `<strong style="color:var(--text)">${week7}</strong> in next 7 days · ` +
+    `<strong style="color:var(--text)">${week30}</strong> in next 30 days <span style="opacity:0.6">(${label})</span>`;
+
+  const max = Math.max(1, ...f.map(d => d.count));
+  const chart = document.getElementById('forecast-chart');
+  chart.innerHTML = f.map((d, i) => {
+    const pct = d.count > 0 ? Math.max(3, (d.count / max) * 100) : 1;
+    const isToday = i === 0;
+    const tip = `${d.date}: ${d.count}${d.overdue_included ? ` (incl. ${d.overdue_included} overdue)` : ''}`;
+    return `<div class="fc-bar${isToday ? ' today' : ''}" style="height:${pct}%" data-tip="${tip}"></div>`;
+  }).join('');
+
+  // Label every 7th day
+  const labels = document.getElementById('forecast-labels');
+  labels.innerHTML = f.map((d, i) => {
+    if (i % 7 !== 0) return '<span style="flex:1"></span>';
+    const day = new Date(d.date + 'T00:00:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+    return `<span style="flex:1;text-align:left">${day}</span>`;
+  }).join('');
+
+  document.getElementById('forecast-wrap').style.display = '';
+}
+
+function updateProgress() {
+  const done = doneCount();
+  const pct = totalCount ? Math.round(done / totalCount * 100) : 0;
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('review-count').textContent =
+    `${done}/${totalCount} · ${queue.length} left`;
+}
+
+// ── Render current card ───────────────────────────────────
+function renderCard(card) {
+  flipped = false;
+  updateProgress();
+  const area = document.getElementById('review-area');
+
+  const isKanji = card.card_type === 'kanji';
+  const keyword = card.keyword || card.rtk_keyword || card.item_key;
+  const cd = card.card_data || {};
+
+  const frontHtml = isKanji
+    ? `<div class="card-front-keyword">${esc(keyword)}</div>`
+    : `<div class="card-front-char" style="font-family:var(--jp);font-size:2.6rem;width:100%;text-align:center">${card.item_key}</div>`;
+
+  area.innerHTML = `
+    <div class="flip-card-wrap" onclick="flipCard()">
+      <div class="flip-card" id="flip-card">
+        <div class="flip-front">
+          <div class="card-type-badge">${isKanji ? 'kanji' : 'vocab'}</div>
+          ${frontHtml}
+          <div class="card-front-hint">tap to reveal</div>
+        </div>
+        <div class="flip-back" id="flip-back">
+          ${isKanji ? renderKanjiBack(card) : renderVocabBack(card)}
+        </div>
+      </div>
+    </div>
+    <p class="flip-hint" id="flip-hint">tap · space to reveal</p>
+    <div class="rating-row" id="rating-row" style="display:none">
+      <button class="rating-btn again" onclick="rate(1)">
+        Fail
+        <span class="rating-label-sub">F · &lt;1m</span>
+      </button>
+      <button class="rating-btn hard" onclick="rate(2)">
+        Hard
+        <span class="rating-label-sub">2 · ~10m</span>
+      </button>
+      <button class="rating-btn good" onclick="rate(3)">
+        Good
+        <span class="rating-label-sub">space · next</span>
+      </button>
+      <button class="rating-btn easy" onclick="rate(4)">
+        Easy
+        <span class="rating-label-sub">4 · skip</span>
+      </button>
+    </div>
+    <div class="card-actions-row" id="card-actions" style="display:none">
+      <button class="btn btn-bury" onclick="buryCard()">Bury (tomorrow)</button>
+      <button class="btn btn-undo" id="btn-undo" style="display:none" onclick="undoLast()">↩ Undo</button>
+    </div>
+  `;
+}
+
+function renderKanjiBack(card) {
+  const story = card.story || card.rtk_story || '';
+  const char = card.item_key;
+  const altChar = card.alternative_kanji || '';
+  const strokeCount = card.stroke_count || '';
+  const heisig = card.rtk_index || '';
+
+  const charPair = (c) => `
+    <div class="kanji-back-chars">
+      <div style="text-align:center">
+        <div style="font-family:var(--jp);font-size:5rem;line-height:1">${c}</div>
+        <div class="kanji-back-char-label">write</div>
+      </div>
+      <div style="text-align:center">
+        <div style="font-family:'StrokeOrder';font-size:5rem;line-height:1">${c}</div>
+        <div class="kanji-back-char-label">strokes</div>
+      </div>
+    </div>`;
+
+  return `
+    ${charPair(char)}
+    ${altChar ? `<div class="kanji-back-char-label" style="margin:-4px 0 2px">alt: ${altChar}</div>${charPair(altChar)}` : ''}
+    <div class="kanji-back-meta">
+      ${heisig ? `#${heisig}` : ''}${heisig && strokeCount ? ' · ' : ''}${strokeCount ? `${strokeCount} strokes` : ''}
+    </div>
+    ${story ? `<div class="back-story">${story}</div>` : '<div style="color:var(--muted);font-size:0.85rem;text-align:center;width:100%">No story yet</div>'}
+  `;
+}
+
+function renderMarkdown(text) {
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/^#{1,3} (.+)$/gm,'<h4>$1</h4>')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>');
+}
+
+function highlightSurface(html, surface) {
+  if (!html || !surface) return html;
+  const re = surface.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // ruby element: <ruby>SURFACE<rt>...</rt></ruby>
+  const rubyRe = new RegExp(`(<ruby>)(${re})(<rt>)`);
+  if (rubyRe.test(html)) {
+    return html.replace(rubyRe, `<ruby class="word-highlight">$2$3`);
+  }
+  // plain text (no furigana)
+  return html.replace(new RegExp(`(${re})`), `<span class="word-highlight">$1</span>`);
+}
+
+function renderPitch(accent) {
+  if (accent === null || accent === undefined) return '';
+  const labels = ['flat', 'drops after 1st', 'drops after 2nd', 'drops after 3rd', 'drops after 4th'];
+  const label = labels[accent] || `drops after ${accent}th`;
+  const num = accent === 0 ? '⓪' : String(accent);
+  return `${num} — ${label}`;
+}
+
+function renderVocabBack(card) {
+  const cd = card.card_data || {};
+  const word = card.item_key;
+  const isInflected = cd.base && cd.surface && cd.base !== cd.surface;
+  // Prefer explicit base_reading/base_definition; fall back to reading/definition only for non-inflected
+  const reading = cd.base_reading || (isInflected ? '' : (cd.reading || ''));
+  const definition = cd.base_definition || (isInflected ? '— click Fix definitions in vocab browser —' : (cd.definition || ''));
+  const rawSentenceHtml = cd.sentence_html || '';
+  const sentenceHtml = highlightSurface(rawSentenceHtml, cd.surface || word);
+  const sentenceBreakdown = cd.sentence_breakdown || '';
+  const kanji = cd.kanji_entries || [];
+  const sentenceAudioUrl = cd.sentence_audio_url || '';
+  const bdId = `bd-${card.id}`;
+
+  const wordFuri = (reading && reading !== word)
+    ? `<ruby>${word}<rt>${reading}</rt></ruby>` : word;
+
+  const kanjiHtml = kanji.length ? `
+    <div class="back-kanji-tags">${kanji.map(k =>
+      `<span class="kanji-tag"><span class="kanji-char">${k.character}</span><span class="kanji-meta">#${k.rtk_index} ${k.keyword}</span></span>`
+    ).join('')}</div>` : '';
+
+  const sentenceBlock = sentenceHtml ? `
+    <div class="back-section-label">Sentence in context
+      ${sentenceAudioUrl ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:6px" onclick="event.stopPropagation();playAudio('${sentenceAudioUrl}')">▶</button>` : ''}
+      ${sentenceBreakdown ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:4px" onclick="event.stopPropagation();toggleBreakdown('${bdId}')">≡</button>` : ''}
+    </div>
+    <div class="back-sentence">${sentenceHtml}</div>
+    ${sentenceBreakdown ? `<div id="${bdId}" class="back-breakdown" style="display:none">${renderMarkdown(sentenceBreakdown)}</div>` : ''}
+  ` : '';
+
+  const pitchStr = renderPitch(cd.pitch_accent);
+
+  return `
+    <div style="font-size:2rem;font-family:var(--jp);text-align:center;line-height:1.4;margin-bottom:6px;width:100%">${wordFuri}</div>
+    <button class="btn" style="padding:2px 12px;font-size:0.75rem;margin-bottom:4px" onclick="event.stopPropagation();speakWord('${word}')">▶ pronounce</button>
+    ${pitchStr ? `<div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;width:100%;text-align:center">Pitch: ${pitchStr}</div>` : ''}
+    <div class="back-section-label" style="width:100%">Meaning</div>
+    <div class="back-definition">${esc(definition)}</div>
+    ${kanjiHtml}
+    ${sentenceBlock}
+    ${cd.passage_id ? `<a href="/passage.html?id=${cd.passage_id}" style="font-size:0.75rem;color:var(--muted);margin-top:8px" onclick="event.stopPropagation()">→ view passage</a>` : ''}
+  `;
+}
+
+function toggleBreakdown(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function playAudio(src) {
+  new Audio(src).play().catch(() => {});
+}
+
+function speakWord(word) {
+  const u = new SpeechSynthesisUtterance(word);
+  u.lang = 'ja-JP'; u.rate = 0.9;
+  speechSynthesis.speak(u);
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+// ── Flip ──────────────────────────────────────────────────
+function flipCard() {
+  if (flipped) return;
+  flipped = true;
+  const fc = document.getElementById('flip-card');
+  const back = document.getElementById('flip-back');
+  flipTime = Date.now();
+  if (back) fc.style.minHeight = Math.max(back.scrollHeight, 320) + 'px';
+  fc.classList.add('flipped');
+  document.getElementById('flip-hint').style.display = 'none';
+  document.getElementById('rating-row').style.display = 'flex';
+  const actions = document.getElementById('card-actions');
+  if (actions) actions.style.display = 'flex';
+}
+
+// ── Rate ──────────────────────────────────────────────────
+async function rate(rating) {
+  if (!flipped) return;
+  const card = queue.shift();
+
+  if (flipTime && window._addReviewMs) { window._addReviewMs(Date.now() - flipTime); flipTime = 0; }
+  document.querySelectorAll('.rating-btn').forEach(b => b.disabled = true);
+
+  const res = await fetch('/api/review/rate', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({card_id: card.id, rating}),
+  });
+  const result = await res.json();
+
+  // Store for undo
+  lastRated = {card, previousState: result.previous_state};
+
+  if (rating === 1) {
+    queue.push(card);          // back to end, doesn't count as completed
+    completed.delete(card.id); // if it was completed earlier (somehow), undo that
+  } else {
+    completed.add(card.id);
+  }
+
+  if (queue.length === 0) {
+    updateProgress();
+    showDone();
+  } else {
+    renderCard(queue[0]);
+    const undoBtn = document.getElementById('btn-undo');
+    if (undoBtn) undoBtn.style.display = 'inline-flex';
+  }
+}
+
+// ── Undo ──────────────────────────────────────────────────
+async function undoLast() {
+  if (!lastRated) return;
+  const {card, previousState} = lastRated;
+  lastRated = null;
+
+  await fetch('/api/review/undo', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({card_id: card.id, previous_state: previousState}),
+  });
+
+  // Remove from back of queue if it was re-queued (rating=1)
+  const idx = queue.lastIndexOf(card);
+  if (idx !== -1) queue.splice(idx, 1);
+  // Put it back at front
+  queue.unshift(card);
+  completed.delete(card.id);
+  renderCard(queue[0]);
+}
+
+// ── Bury ──────────────────────────────────────────────────
+async function buryCard() {
+  if (!flipped) return;
+  const card = queue[0];
+  if (!card) return;
+  queue.shift();
+  completed.add(card.id);
+
+  await fetch('/api/review/bury', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({card_id: card.id}),
+  });
+
+  if (queue.length === 0) {
+    updateProgress();
+    showDone();
+  } else {
+    renderCard(queue[0]);
+  }
+}
+
+// ── Done ──────────────────────────────────────────────────
+function showDone() {
+  const done = doneCount();
+  document.getElementById('review-count').textContent = `${done}/${totalCount} done`;
+  document.getElementById('progress-bar').style.width = '100%';
+  document.getElementById('review-area').innerHTML = `
+    <div class="done-screen">
+      <h2>All done!</h2>
+      <p>${done} card${done !== 1 ? 's' : ''} reviewed.</p>
+      <button class="btn" onclick="location.href='/'">Back to passages</button>
+    </div>
+  `;
+}
+
+// ── Keyboard shortcuts ────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (!flipped) flipCard();
+    else rate(3);  // space when flipped = Good
+    return;
+  }
+  if (e.key === 'f' || e.key === 'F') { e.preventDefault(); if (flipped) rate(1); return; }
+  if ((e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); undoLast(); return; }
+  if (!flipped) return;
+  if (e.key === '1') rate(1);
+  else if (e.key === '2') rate(2);
+  else if (e.key === '3') rate(3);
+  else if (e.key === '4') rate(4);
+});
+
+load();
+</script>
+</body>
+</html>
