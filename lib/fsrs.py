@@ -14,7 +14,11 @@ except Exception:
 # Reviews done before this hour (local) count as the previous calendar day
 ROLLOVER_HOUR = 4
 
-_scheduler = Scheduler()
+# No learning/relearning steps: every rating gives a day-scale interval immediately.
+# RTK kanji are pre-learned in Anki, vocab is encountered in passage context — neither
+# needs FSRS's stepped learning phase. Without this, "Good" reschedules cards 10 min out
+# and they cycle back into the queue instead of graduating.
+_scheduler = Scheduler(learning_steps=(), relearning_steps=())
 
 
 def _logical_now() -> datetime:
