@@ -925,6 +925,7 @@ def kanji_browse(page: int = 1, per_page: int = 200, unlocked_only: bool = False
             "character":    char,
             "keyword":      kk["keyword"]   if kk else kd["keyword"],
             "story":        kk["story"]     if kk else kd["story"],
+            "rtk_story":    kd["story"],
             "primitive_desc": kd["primitive_desc"],
             "primitive_intro": _PI.get(kd["rtk_index"]),
             "unlocked":     kk is not None,

@@ -737,7 +737,10 @@ function renderDetail(item) {
         ${badgeHtml}
       </div>
     </div>
-    <div class="detail-section-label">Story</div>
+    <div class="detail-section-label" style="display:flex;align-items:center;gap:8px">
+      Story
+      ${item.unlocked && item.rtk_story && item.rtk_story !== item.story ? `<button class="prim-intro-toggle" onclick="restoreRtkStory('${char}')" title="Replace current story with the original RTK text">↺ restore RTK</button>` : ''}
+    </div>
     <div class="detail-story${item.unlocked ? ' editable-story' : ''}" id="current-story"
       ${item.unlocked ? 'contenteditable="true" data-char="' + char + '"' : ''}>${story || '<span class="story-placeholder">No story yet — generate one below or type here</span>'}</div>
     ${primitive ? `<div class="detail-section-label">✦ New primitive introduced</div>
@@ -959,21 +962,43 @@ async function unlockKanji(char) {
   }
 }
 
-// Parse Heisig's compact-format stories like:
+// Parse Heisig's compact-format stories. Handles both the bare form:
 //   "粘 Rice … fortune-telling. [11]"  →  ["Rice", "fortune-telling"]
-// Used to seed user_primitives so "Suggest story" already has them populated.
+// and the commented form:
+//   "筋 Bamboo … part of the body … muscle. Here we see how... [12]"
+//   →  ["Bamboo", "part of the body", "muscle"]
 function parseHeisigPrimitives(story, char) {
   if (!story) return [];
   let s = String(story).trim();
   if (char && s.startsWith(char)) s = s.slice(char.length).trim();
-  // Strip trailing stroke-count marker like ". [11]" or "[11]"
-  s = s.replace(/\.?\s*\[\d+\]\s*$/, '').trim();
-  // Strip trailing period
-  s = s.replace(/\.\s*$/, '').trim();
-  // Only proceed if the story actually has the ellipsis separator (otherwise it's a written story, not the compact form)
   if (!/…|\.\.\./.test(s)) return [];
+  // Primitives list ends at the first ". " or ". ["; anything after is commentary
+  const cutoff = s.search(/\.\s|\.\s*\[/);
+  if (cutoff > -1) s = s.slice(0, cutoff);
+  // Defensive: strip any trailing stroke-count or period that survived
+  s = s.replace(/\s*\[\d+\]\s*$/, '').trim();
+  s = s.replace(/\.\s*$/, '').trim();
   const parts = s.split(/\s*…\s*|\s*\.\.\.\s*/);
   return parts.map(p => p.trim()).filter(p => p && p.length < 40);
+}
+
+async function restoreRtkStory(char) {
+  const item = currentDetailItem;
+  if (!item || !item.rtk_story) return;
+  if (!confirm('Replace your current story with the original RTK text?')) return;
+  // Save to DB
+  await fetch('/api/kanji/save-story', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({character: char, story: item.rtk_story}),
+  });
+  // Update in-memory + UI
+  item.story = item.rtk_story;
+  if (itemMap[item.rtk_index]) itemMap[item.rtk_index].story = item.rtk_story;
+  const el = document.getElementById('current-story');
+  if (el) el.textContent = item.rtk_story;
+  // Hide the restore button now that current === rtk
+  renderDetail(item);
 }
 
 async function seedPrimitivesFromStory(item) {
