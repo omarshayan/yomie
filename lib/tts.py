@@ -2,6 +2,17 @@ import os
 import re
 from pathlib import Path
 
+# Materialise Google credentials from env var if set (cloud deploys store the JSON
+# as an env var rather than committing the file). Runs at import time so any entry
+# point — FastAPI startup, scripts/generate.py, ad-hoc python — gets working creds.
+_gc_json = os.getenv("GOOGLE_CREDS_JSON")
+if _gc_json and not os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
+    _gc_path = "/tmp/google-credentials.json"
+    if not os.path.exists(_gc_path):
+        with open(_gc_path, "w") as _f:
+            _f.write(_gc_json)
+    os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = _gc_path
+
 from google.cloud import texttospeech
 
 VOICE_SHAYA = "ja-JP-Neural2-C"   # male  — narrator + Shaya's dialogue
