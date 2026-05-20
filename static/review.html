@@ -328,6 +328,87 @@
       font-weight: 600;
     }
 
+    /* Breakdown slide-in panel — mirrors passage.html word-card behavior */
+    .bd-panel {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-radius: var(--radius) var(--radius) 0 0;
+      padding: 24px 24px 40px;
+      max-height: 70vh;
+      overflow-y: auto;
+      transform: translateY(100%);
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 200;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.4);
+    }
+    .bd-panel.open { transform: translateY(0); }
+    .bd-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.35);
+      z-index: 199;
+    }
+    .bd-overlay.open { display: block; }
+    .bd-close {
+      position: absolute;
+      top: 16px; right: 16px;
+      width: 30px; height: 30px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    .bd-close:hover { color: var(--text); border-color: var(--border-hover); }
+    .bd-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .bd-sentence {
+      font-family: var(--jp);
+      font-size: 1.3rem;
+      line-height: 1.8;
+      padding: 12px 14px;
+      background: var(--bg);
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+    .bd-content {
+      font-size: 0.9rem;
+      line-height: 1.75;
+      color: var(--text);
+    }
+    .bd-content h4 {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 14px 0 6px;
+    }
+
+    @media (min-width: 700px) {
+      .bd-panel {
+        top: 0; bottom: 0;
+        left: auto; right: 0;
+        width: var(--card-w);
+        max-height: none;
+        height: 100vh;
+        border-top: none;
+        border-left: 1px solid var(--border);
+        border-radius: 0;
+        transform: translateX(100%);
+      }
+      .bd-panel.open { transform: translateX(0); }
+      .bd-overlay.open { background: transparent; pointer-events: none; }
+    }
+
     /* Forecast bars */
     .fc-bar {
       flex: 1;
@@ -382,6 +463,14 @@
   </div>
 </nav>
 <script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="bd-overlay" id="bd-overlay" onclick="closeBreakdown()"></div>
+<div class="bd-panel" id="bd-panel">
+  <button class="bd-close" onclick="closeBreakdown()">×</button>
+  <div class="bd-title">Sentence breakdown</div>
+  <div class="bd-sentence" id="bd-sentence"></div>
+  <div class="bd-content" id="bd-content"></div>
+</div>
 
 <div class="review-wrap">
 
@@ -608,13 +697,19 @@ function renderVocabBack(card) {
       `<span class="kanji-tag"><span class="kanji-char">${k.character}</span><span class="kanji-meta">#${k.rtk_index} ${k.keyword}</span></span>`
     ).join('')}</div>` : '';
 
+  // Cache breakdown content for the slide-in panel
+  if (sentenceBreakdown) {
+    window._currentBreakdown = {sentence: sentenceHtml, content: renderMarkdown(sentenceBreakdown)};
+  } else {
+    window._currentBreakdown = null;
+  }
+
   const sentenceBlock = sentenceHtml ? `
     <div class="back-section-label">Sentence in context
       ${sentenceAudioUrl ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:6px" onclick="event.stopPropagation();playAudio('${sentenceAudioUrl}')">▶</button>` : ''}
-      ${sentenceBreakdown ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:4px" onclick="event.stopPropagation();toggleBreakdown('${bdId}')">≡</button>` : ''}
+      ${sentenceBreakdown ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:4px" onclick="event.stopPropagation();openBreakdown()">≡</button>` : ''}
     </div>
     <div class="back-sentence">${sentenceHtml}</div>
-    ${sentenceBreakdown ? `<div id="${bdId}" class="back-breakdown" style="display:none">${renderMarkdown(sentenceBreakdown)}</div>` : ''}
   ` : '';
 
   const pitchStr = renderPitch(cd.pitch_accent);
@@ -627,14 +722,24 @@ function renderVocabBack(card) {
     <div class="back-definition">${esc(definition)}</div>
     ${kanjiHtml}
     ${sentenceBlock}
-    ${cd.passage_id ? `<a href="/passage.html?id=${cd.passage_id}" style="font-size:0.75rem;color:var(--muted);margin-top:8px" onclick="event.stopPropagation()">→ view passage</a>` : ''}
+    ${cd.passage_id ? `<a href="/passage.html?id=${cd.passage_id}${cd.sentence_idx != null ? `&sentence=${cd.sentence_idx}` : ''}" style="font-size:0.75rem;color:var(--muted);margin-top:8px" onclick="event.stopPropagation()">→ view passage</a>` : ''}
   `;
 }
 
-function toggleBreakdown(id) {
-  const el = document.getElementById(id);
-  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+function openBreakdown() {
+  if (!window._currentBreakdown) return;
+  document.getElementById('bd-sentence').innerHTML = window._currentBreakdown.sentence;
+  document.getElementById('bd-content').innerHTML = window._currentBreakdown.content;
+  document.getElementById('bd-panel').classList.add('open');
+  document.getElementById('bd-overlay').classList.add('open');
 }
+function closeBreakdown() {
+  document.getElementById('bd-panel').classList.remove('open');
+  document.getElementById('bd-overlay').classList.remove('open');
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeBreakdown();
+});
 
 function playAudio(src) {
   new Audio(src).play().catch(() => {});

@@ -287,12 +287,26 @@ function renderPassage() {
     const cls = hasAnySpeakers && speaker
       ? ` speaker-${speaker}`
       : '';
-    return `<span class="sentence${cls}">` +
+    return `<span class="sentence${cls}" id="sentence-${si}">` +
       group.map(idx => renderToken(tokens[idx], idx)).join('') +
       playBtn +
       `<button class="sentence-btn" onclick="explainSentence(${si})" title="Full breakdown">≡</button>` +
       `</span>`;
   }).join('');
+
+  // If the URL has ?sentence=N, scroll to that sentence
+  const targetSi = new URLSearchParams(location.search).get('sentence');
+  if (targetSi !== null) {
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`sentence-${targetSi}`);
+      if (target) {
+        target.scrollIntoView({behavior: 'smooth', block: 'center'});
+        target.style.transition = 'background 0.4s';
+        target.style.background = 'rgba(204,64,64,0.15)';
+        setTimeout(() => { target.style.background = ''; }, 2400);
+      }
+    });
+  }
 }
 
 // ── Hover card ────────────────────────────────────────────
