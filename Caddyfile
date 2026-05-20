@@ -1,0 +1,8 @@
+{$DOMAIN} {
+    reverse_proxy app:8000
+
+    # Larger uploads / longer requests for passage generation
+    request_body {
+        max_size 10MB
+    }
+}

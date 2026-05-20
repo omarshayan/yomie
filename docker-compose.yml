@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: yomie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: yomie
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No ports exposed externally — only reachable from the app container
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yomie"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://yomie:${POSTGRES_PASSWORD}@postgres:5432/yomie
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      APP_PASSWORD: ${APP_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET}
+      GOOGLE_CREDS_JSON: ${GOOGLE_CREDS_JSON}
+      PORT: "8000"
+    volumes:
+      - audio:/app/static/audio
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  audio:
+  caddy_data:
+  caddy_config:
