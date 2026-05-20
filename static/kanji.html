@@ -7,6 +7,11 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/track.js"></script>
   <style>
+    @font-face {
+      font-family: 'StrokeOrder';
+      src: url('/fonts/StrokeOrder.ttf') format('truetype');
+    }
+
     /* ── Kanji browser styles ────────────────── */
 
     .kanji-layout {
@@ -14,7 +19,8 @@
     }
 
     .kanji-grid-panel {
-      max-width: 900px;
+      max-width: 1400px;
+      margin: 0 auto;
     }
 
     .grid-controls {
@@ -140,7 +146,7 @@
     }
     .detail-overlay.open { display: block; }
     /* Shift main grid area on desktop when panel is open so it doesn't hide behind */
-    body.detail-open .kanji-grid-panel { padding-right: 400px; }
+    body.detail-open .kanji-grid-panel { padding-right: 440px; }
     @media (max-width: 700px) {
       body.detail-open .kanji-grid-panel { padding-right: 0; }
     }
@@ -175,6 +181,13 @@
       font-size: 4rem;
       line-height: 1;
       flex-shrink: 0;
+    }
+    .detail-char-stroke {
+      font-family: 'StrokeOrder', var(--jp);
+      font-size: 4rem;
+      line-height: 1;
+      flex-shrink: 0;
+      color: var(--text);
     }
 
     .detail-meta { flex: 1; }
@@ -731,6 +744,7 @@ function renderDetail(item) {
     </div>
     <div class="detail-header">
       <div class="detail-char">${char}</div>
+      <div class="detail-char-stroke" title="stroke order">${char}</div>
       <div class="detail-meta">
         <div class="detail-num">#${item.rtk_index}</div>
         <div class="detail-keyword" id="detail-keyword" contenteditable="true" data-char="${char}" spellcheck="false">${esc(keyword)}</div>
