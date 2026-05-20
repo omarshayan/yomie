@@ -1089,4 +1089,28 @@ Use Cure Dolly framing where relevant (が = true subject, は = topic outside t
     return StreamingResponse(stream(), media_type="text/plain")
 
 
+# Per-word TTS — generates and caches an MP3 for any word/phrase. Cached forever by
+# hash of the input. Lets the frontend play reliable Google TTS audio for any word,
+# replacing the unreliable browser Web Speech API.
+@app.get("/api/tts/word")
+def tts_word(text: str):
+    import hashlib
+    from lib.tts import _synthesize, VOICE_SHAYA
+    text = (text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="text required")
+    if len(text) > 80:
+        raise HTTPException(status_code=400, detail="text too long")
+    h = hashlib.md5(text.encode("utf-8")).hexdigest()
+    rel_path = f"audio/words/{h}.mp3"
+    fs_path = Path("static") / rel_path
+    if not fs_path.exists():
+        fs_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fs_path.write_bytes(_synthesize(text, voice=VOICE_SHAYA, speaking_rate=0.9))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"TTS failed: {e}")
+    return RedirectResponse(f"/{rel_path}", status_code=302)
+
+
 app.mount("/", StaticFiles(directory="static", html=True), name="static")

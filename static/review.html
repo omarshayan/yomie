@@ -746,9 +746,8 @@ function playAudio(src) {
 }
 
 function speakWord(word) {
-  const u = new SpeechSynthesisUtterance(word);
-  u.lang = 'ja-JP'; u.rate = 0.9;
-  speechSynthesis.speak(u);
+  if (!word) return;
+  new Audio(`/api/tts/word?text=${encodeURIComponent(word)}`).play().catch(() => {});
 }
 
 function esc(s) {

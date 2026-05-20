@@ -464,11 +464,8 @@ function toggleSlow() {
 
 function speakWord(surface, reading) {
   const text = reading || surface;
-  const utt = new SpeechSynthesisUtterance(text);
-  utt.lang = 'ja-JP';
-  utt.rate = slowMode ? 0.7 : 1.0;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(utt);
+  if (!text) return;
+  new Audio(`/api/tts/word?text=${encodeURIComponent(text)}`).play().catch(() => {});
 }
 
 function renderMarkdown(text) {
