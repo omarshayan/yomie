@@ -772,6 +772,12 @@ function flipCard() {
   document.getElementById('rating-row').style.display = 'flex';
   const actions = document.getElementById('card-actions');
   if (actions) actions.style.display = 'flex';
+
+  // Auto-play word pronunciation for vocab cards
+  const card = queue[0];
+  if (card && card.card_type === 'vocab') {
+    speakWord(card.item_key);
+  }
 }
 
 // ── Rate ──────────────────────────────────────────────────
