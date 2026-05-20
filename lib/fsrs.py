@@ -18,17 +18,11 @@ _scheduler = Scheduler()
 
 
 def _logical_now() -> datetime:
-    """Anchor 'now' to a 4 AM rollover. If real now is in the early-morning grace
-    window (00:00–04:00 local), shift to 23:59 the previous local day so FSRS
-    treats it as part of the prior day's review session."""
-    real_now = datetime.now(timezone.utc)
-    if _LOCAL_TZ is None:
-        return real_now
-    local = real_now.astimezone(_LOCAL_TZ)
-    if local.hour < ROLLOVER_HOUR:
-        shifted = (local - timedelta(days=1)).replace(hour=23, minute=59, second=0, microsecond=0)
-        return shifted.astimezone(timezone.utc)
-    return real_now
+    """Real wall-clock time. The 4am rollover is applied at the 'is this card due today'
+    SQL query layer, NOT to the FSRS scheduling timestamp — pinning review_datetime
+    to a previous-day moment caused multiple reviews in the rollover window to share
+    the same logical timestamp, which broke FSRS elapsed-time calculations."""
+    return datetime.now(timezone.utc)
 
 # Map string state names to State enum
 _STATE_MAP = {
@@ -58,7 +52,12 @@ def review(card_dict: dict, rating: int) -> tuple[dict, dict]:
     r = Rating(rating)
     now = _logical_now()
     updated_card, log = _scheduler.review_card(card, r, review_datetime=now)
-    return _card_to_dict(updated_card), {
+    result = _card_to_dict(updated_card)
+    # The FSRS Card class no longer exposes reps/lapses — track them ourselves
+    # off the previous stored values so they actually increment in the DB.
+    result["reps"] = (card_dict.get("reps") or 0) + 1
+    result["lapses"] = (card_dict.get("lapses") or 0) + (1 if rating == 1 else 0)
+    return result, {
         "rating": rating,
         "state_before": _STATE_NAME.get(card.state, "learning"),
         "state_after": _STATE_NAME.get(updated_card.state, "learning"),
