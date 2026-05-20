@@ -319,15 +319,39 @@ ANTI-PATTERNS — these are exactly what to AVOID:
 
 When the primitives have a natural compound interpretation (sticky+rice, salt+water, etc.), USE IT. The challenge is then bridging that natural compound to the keyword via a vivid concrete scene — often with a real-world or cultural anchor."""
 
-    def stream():
+    def _try_stream(model_name):
         with client.messages.stream(
-            model="claude-opus-4-7",
+            model=model_name,
             max_tokens=400,
             temperature=1.0,
             messages=[{"role": "user", "content": prompt}],
         ) as s:
             for text in s.text_stream:
                 yield text
+
+    def stream():
+        # Try Opus first; on overload/rate-limit, fall back to Sonnet so the user
+        # gets a story instead of a silent blank. Errors are surfaced as visible text.
+        attempts = [
+            ("claude-opus-4-7", "Opus"),
+            ("claude-opus-4-7", "Opus (retry)"),
+            ("claude-sonnet-4-6", "Sonnet fallback"),
+        ]
+        last_err = None
+        for model_name, label in attempts:
+            try:
+                produced_anything = False
+                for chunk in _try_stream(model_name):
+                    produced_anything = True
+                    yield chunk
+                if produced_anything:
+                    return  # success, done
+            except Exception as e:
+                last_err = e
+                # Tell the user something's happening, but only mid-stream if nothing else worked yet
+                continue
+        # All attempts failed — surface the error to the user
+        yield f"\n\n× Story generation failed after retries. ({type(last_err).__name__}: {str(last_err)[:200]})"
 
     return StreamingResponse(stream(), media_type="text/plain")
 
