@@ -21,8 +21,14 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
-      margin-bottom: 20px;
+      margin-bottom: 14px;
       align-items: center;
+      position: sticky;
+      top: 61px;          /* below the nav */
+      z-index: 50;
+      background: var(--bg);
+      padding: 12px 0 10px;
+      border-bottom: 1px solid var(--border);
     }
 
     .grid-info {
@@ -127,11 +133,17 @@
       display: none;
       position: fixed;
       inset: 61px 0 0 0;
-      background: rgba(0,0,0,0.25);
+      background: transparent;
       z-index: 140;
       cursor: pointer;
+      pointer-events: none;   /* desktop: don't block grid clicks/searches while panel is open */
     }
     .detail-overlay.open { display: block; }
+    /* Shift main grid area on desktop when panel is open so it doesn't hide behind */
+    body.detail-open .kanji-grid-panel { padding-right: 400px; }
+    @media (max-width: 700px) {
+      body.detail-open .kanji-grid-panel { padding-right: 0; }
+    }
 
     .detail-close-btn {
       position: absolute;
@@ -378,7 +390,11 @@
         padding: 8px 20px 40px;
       }
       .kanji-detail-panel.open { transform: translateY(0); }
-      .detail-overlay { inset: 0; }
+      .detail-overlay {
+        inset: 0;
+        background: rgba(0,0,0,0.35);
+        pointer-events: auto;   /* mobile: tap backdrop to close */
+      }
       .detail-handle {
         display: block;
         width: 40px; height: 4px;
@@ -453,10 +469,12 @@
 function openDetail() {
   document.getElementById('detail-panel').classList.add('open');
   document.getElementById('detail-overlay').classList.add('open');
+  document.body.classList.add('detail-open');
 }
 function closeDetail() {
   document.getElementById('detail-panel').classList.remove('open');
   document.getElementById('detail-overlay').classList.remove('open');
+  document.body.classList.remove('detail-open');
   selectedChar = null;
   document.querySelectorAll('.kgrid-cell.active').forEach(c => c.classList.remove('active'));
 }
@@ -534,7 +552,9 @@ function applyFilters() {
   if (q) {
     visible = allItems.filter(item => {
       if ((item.character || '').includes(q)) return true;
+      if (String(item.rtk_index || '').includes(q)) return true;
       if ((item.keyword || '').toLowerCase().includes(q)) return true;
+      if ((item.story || '').toLowerCase().includes(q)) return true;
       if ((item.primitive_desc || '').toLowerCase().includes(q)) return true;
       if ((item.primitive_intro || '').toLowerCase().includes(q)) return true;
       if ((item.user_primitives || []).some(p => p.toLowerCase().includes(q))) return true;
@@ -756,6 +776,11 @@ function renderDetail(item) {
     document.getElementById('btn-unlock-action').addEventListener('click', () => unlockKanji(char));
   }
   if (item.unlocked) {
+    // If no user primitives yet but the story is the compact Heisig form
+    // (e.g. "Rice … fortune-telling. [11]"), seed primitives from it.
+    seedPrimitivesFromStory(item).then(() => {
+      renderPrimChips(char, item.user_primitives || []);
+    });
     renderPrimChips(char, item.user_primitives || []);
     document.getElementById('btn-gen-story').addEventListener('click', () => generateStory(char, keyword));
     const storyEl = document.getElementById('current-story');
@@ -915,9 +940,50 @@ async function unlockKanji(char) {
       keyword: data.keyword || data.rtk_keyword,
       story: data.story || data.rtk_story,
     });
+    // Auto-focus the story field so the user can start writing immediately
+    requestAnimationFrame(() => {
+      const storyEl = document.getElementById('current-story');
+      if (storyEl) {
+        storyEl.focus();
+        // Position cursor at end (in case story has placeholder text)
+        const range = document.createRange();
+        range.selectNodeContents(storyEl);
+        range.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    });
   } catch(e) {
     if (btn) { btn.textContent = '× Failed'; btn.disabled = false; }
   }
+}
+
+// Parse Heisig's compact-format stories like:
+//   "粘 Rice … fortune-telling. [11]"  →  ["Rice", "fortune-telling"]
+// Used to seed user_primitives so "Suggest story" already has them populated.
+function parseHeisigPrimitives(story, char) {
+  if (!story) return [];
+  let s = String(story).trim();
+  if (char && s.startsWith(char)) s = s.slice(char.length).trim();
+  // Strip trailing stroke-count marker like ". [11]" or "[11]"
+  s = s.replace(/\.?\s*\[\d+\]\s*$/, '').trim();
+  // Strip trailing period
+  s = s.replace(/\.\s*$/, '').trim();
+  // Only proceed if the story actually has the ellipsis separator (otherwise it's a written story, not the compact form)
+  if (!/…|\.\.\./.test(s)) return [];
+  const parts = s.split(/\s*…\s*|\s*\.\.\.\s*/);
+  return parts.map(p => p.trim()).filter(p => p && p.length < 40);
+}
+
+async function seedPrimitivesFromStory(item) {
+  if (!item || !item.unlocked) return;
+  if (item.user_primitives && item.user_primitives.length > 0) return;
+  const parsed = parseHeisigPrimitives(item.story || '', item.character);
+  if (!parsed.length) return;
+  item.user_primitives = parsed;
+  // Persist so it sticks across reloads
+  await savePrimitives(item.character, parsed);
 }
 
 function togglePrimIntroEdit(rtkIndex) {
@@ -978,9 +1044,10 @@ document.addEventListener('keydown', e => {
   // Only act when the detail panel is open
   if (!document.getElementById('detail-panel').classList.contains('open')) return;
 
-  if (e.key === 'a' || e.key === 'A') { e.preventDefault(); navigateBy(-1); }
-  else if (e.key === 'd' || e.key === 'D') { e.preventDefault(); navigateBy(1); }
-  else if (e.key === 's' || e.key === 'S') {
+  // s = previous, d = unlock, f = next
+  if (e.key === 's' || e.key === 'S') { e.preventDefault(); navigateBy(-1); }
+  else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); navigateBy(1); }
+  else if (e.key === 'd' || e.key === 'D') {
     e.preventDefault();
     if (currentDetailItem && !currentDetailItem.unlocked) {
       unlockKanji(currentDetailItem.character);
