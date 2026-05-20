@@ -199,8 +199,16 @@ Safe vocabulary (every word here has been verified — all kanji are approved):
 Use these words as your primary word pool. You may also freely use kana-only words and particles.
 Do NOT introduce kanji words outside this list unless you are certain every kanji is in the approved set.
 
-Vocabulary already used in recent episodes — prefer fresh words over these where the scene allows:
+LENGTH TARGET — important:
+- Aim for roughly 120–180 Japanese characters total (about 4–6 short sentences).
+- Do not write a long passage. Brevity + concrete imagery beats length.
+- Stop when the scene has landed one clear moment. No filler.
+
+VOCABULARY NOVELTY — important:
+The words below have appeared in recent episodes. Treat them as STRONGLY DISCOURAGED for this passage:
 {", ".join(sorted(recent_surfaces)) if recent_surfaces else "(none yet)"}
+
+You may use one or two of those if the scene truly requires them, but actively reach for synonyms and alternative phrasings the reader hasn't seen yet. The point is to grow the reader's vocabulary, not echo it.
 
 Grammar hint (include naturally if it fits — never force it):
 {desc}
@@ -620,12 +628,31 @@ def run(episode=None, dry_run=False):
         print(f"  Opus corrected the passage.")
         print(f"  Notes: {notes}")
         print(f"  → {text}")
-        # Re-validate kanji after proofreading
-        violations = find_violations(text, known_set)
-        if violations:
-            print(f"  Proofread introduced {len(violations)} violation(s) — repairing...")
+        # Re-validate kanji after proofreading — loop until clean or fall back to kana
+        for attempt in range(3):
+            violations = find_violations(text, known_set)
+            if not violations:
+                break
+            print(f"  Post-proofread repair {attempt + 1}: {len(violations)} violation(s) — "
+                  + ", ".join(f'{v["word"]}({",".join(v["unknown_kanji"])})' for v in violations))
             text = repair_text(text, violations, known_set, set(all_unknown_kanji(violations)))
             print(f"  → {text}")
+        else:
+            violations = find_violations(text, known_set)
+            if violations:
+                print(f"  Post-proofread repair exhausted with {len(violations)} violation(s) — applying kana fallback...")
+                try:
+                    text = kana_fallback(text, violations)
+                    print(f"  → {text}")
+                    violations = find_violations(text, known_set)
+                    if violations:
+                        print(f"  ERROR: kana fallback still left {len(violations)} violation(s). Aborting.")
+                        conn.close()
+                        return
+                except Exception as e:
+                    print(f"  ERROR: kana fallback failed: {e}. Aborting.")
+                    conn.close()
+                    return
     else:
         print(f"  Notes: {notes}")
 
