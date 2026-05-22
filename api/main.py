@@ -279,6 +279,7 @@ class GenerateStoryRequest(BaseModel):
     character: str
     keyword: str
     primitives: list[str]   # user's current primitive names
+    previous_attempts: list[str] = []   # so "Try again" can produce a different angle
 
 
 @app.post("/api/kanji/generate-story")
@@ -288,8 +289,21 @@ def generate_kanji_story(body: GenerateStoryRequest):
     client = anthropic.Anthropic()
 
     prim_str = ", ".join(body.primitives) if body.primitives else "(none specified)"
+    avoid_block = ""
+    if body.previous_attempts:
+        attempts_list = "\n".join(f"- {a.strip()}" for a in body.previous_attempts if a.strip())
+        if attempts_list:
+            avoid_block = f"""
+
+PREVIOUS ATTEMPTS — these were already shown to the user and they hit "Try again". Produce something genuinely DIFFERENT:
+- Different concrete scene/objects
+- Different angle on the primitives (e.g. switch which primitive carries the action, or use a different cultural anchor)
+- Different tone if it helps (more crude, more whimsical, more mythic)
+{attempts_list}
+"""
+
     prompt = f"""You're inventing a sticky mnemonic for the kanji {body.character} (keyword: "{body.keyword}").
-Primitives present in this character: {prim_str}
+Primitives present in this character: {prim_str}{avoid_block}
 
 PROCESS — think this through silently before writing the final mnemonic:
 1. What does the literal compound of these primitives suggest? (e.g. rice + fortune-telling → "sticky rice", since rice cakes/mochi are sticky)

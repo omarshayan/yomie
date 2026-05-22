@@ -23,18 +23,22 @@
       margin: 0 auto;
     }
 
-    .grid-controls {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-      align-items: center;
+    .sticky-header {
       position: sticky;
       top: 61px;          /* below the nav */
       z-index: 50;
       background: var(--bg);
-      padding: 12px 0 10px;
+      padding: 10px 0 10px;
+      margin-bottom: 14px;
       border-bottom: 1px solid var(--border);
+    }
+    .sticky-header > #daily-goal { margin-bottom: 8px; }
+
+    .grid-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
     }
 
     .grid-info {
@@ -438,14 +442,15 @@
 
 <div class="kanji-layout">
   <div class="kanji-grid-panel">
-    <div id="daily-goal" style="margin-bottom:16px;padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
-      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px;flex-wrap:wrap">
+    <div class="sticky-header">
+    <div id="daily-goal" style="padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
         <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted)">Today's additions</div>
         <div id="dg-count" style="font-size:0.95rem;font-weight:700;color:var(--text)">— / 25</div>
         <div id="dg-status" style="font-size:0.75rem;color:var(--muted);margin-left:auto"></div>
       </div>
-      <div style="height:5px;background:var(--bg);border-radius:3px;overflow:hidden">
-        <div id="dg-bar" style="height:100%;width:0%;background:var(--accent);border-radius:3px;transition:width 0.3s ease,background 0.3s ease"></div>
+      <div style="height:4px;background:var(--bg);border-radius:2px;overflow:hidden;margin-top:6px">
+        <div id="dg-bar" style="height:100%;width:0%;background:var(--accent);border-radius:2px;transition:width 0.3s ease,background 0.3s ease"></div>
       </div>
     </div>
     <div class="grid-controls">
@@ -466,6 +471,7 @@
       <div class="ml-item"><div class="ml-swatch" style="background:#1a3a5a"></div>master (180d+)</div>
       <div class="ml-item"><div class="ml-swatch" style="background:var(--bg);opacity:0.5"></div>locked</div>
     </div>
+    </div><!-- /.sticky-header -->
     <div class="kanji-grid" id="kanji-grid"></div>
     <div class="pagination" id="pagination"></div>
   </div>
@@ -881,11 +887,19 @@ async function savePrimitives(char, prims) {
 }
 
 // ── Story generation ───────────────────────────────────────
+// Track recent story attempts per-kanji so "Try again" produces something different
+let _storyAttempts = {char: null, attempts: []};
+
 async function generateStory(char, keyword) {
   const prims = currentDetailItem?.user_primitives || [];
   const preview = document.getElementById('story-preview');
   const actions = document.getElementById('story-actions');
   const btn = document.getElementById('btn-gen-story');
+
+  // Reset attempt history when starting on a different kanji
+  if (_storyAttempts.char !== char) {
+    _storyAttempts = {char, attempts: []};
+  }
 
   btn.textContent = 'Generating…';
   btn.disabled = true;
@@ -898,7 +912,12 @@ async function generateStory(char, keyword) {
     const res = await fetch('/api/kanji/generate-story', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({character: char, keyword, primitives: prims}),
+      body: JSON.stringify({
+        character: char,
+        keyword,
+        primitives: prims,
+        previous_attempts: _storyAttempts.attempts,
+      }),
     });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -908,6 +927,8 @@ async function generateStory(char, keyword) {
       generated += decoder.decode(value, {stream: true});
       preview.textContent = generated;
     }
+    // Remember this attempt so the next "Try again" can diverge from it
+    if (generated.trim()) _storyAttempts.attempts.push(generated.trim());
     if (actions) {
       actions.style.display = 'flex';
       document.getElementById('btn-use-story').onclick = () => acceptStory(char, generated);
