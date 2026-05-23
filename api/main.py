@@ -738,13 +738,20 @@ def get_due_cards(limit: int = 50, card_type: str = ""):
 
 @app.get("/api/review/forecast")
 def review_forecast(card_type: str = "", days: int = 30, optimistic: bool = True):
-    """Forecast cards due per day. With optimistic=True (default), simulates rating
-    today's due cards as Good and uses their simulated future due_at — gives a
-    realistic view of what tomorrow/this week look like *after* you do today's work."""
-    from datetime import date as _date, timedelta
-    today = _date.today()
+    """Forecast cards due per day. With optimistic=True (default), assumes today's
+    cards all get rated Good and shows the resulting projection for FUTURE days.
+    Today's bucket still shows the actual current workload (sum of all overdue+due-today)."""
+    from datetime import datetime, timezone, timedelta as _td
+
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    now_local = datetime.now(ny)
+    today = now_local.date()
+    # End-of-today = 4am next day NY local
+    eod_local = (now_local - _td(hours=4)).replace(hour=4, minute=0, second=0, microsecond=0) + _td(days=1)
+    end_of_today_utc = eod_local.astimezone(timezone.utc)
+
     conn = get_conn()
-    # Pull all cards (with type filter); we need full state to simulate
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute("""
             SELECT id, card_type, due_at, last_review, stability, difficulty, state,
@@ -755,18 +762,12 @@ def review_forecast(card_type: str = "", days: int = 30, optimistic: bool = True
         rows = [dict(r) for r in cur.fetchall()]
     release_conn(conn)
 
-    # End-of-today cutoff in NY (matches the "due today" SQL elsewhere)
-    from datetime import datetime, timezone, timedelta as _td
-    try:
-        from zoneinfo import ZoneInfo
-        ny = ZoneInfo("America/New_York")
-        now_local = datetime.now(ny)
-        eod_local = (now_local - _td(hours=4)).replace(hour=4, minute=0, second=0, microsecond=0) + _td(days=1)
-        end_of_today_utc = eod_local.astimezone(timezone.utc)
-    except Exception:
-        end_of_today_utc = datetime.now(timezone.utc) + _td(hours=12)
+    # First: today's actual workload — every card due before end-of-today,
+    # including overdue from past days. This is what we want to display for today.
+    today_load = sum(1 for c in rows if c["due_at"] and c["due_at"] < end_of_today_utc)
 
-    # If optimistic: simulate rating Good (3) for each card due today
+    # Optimistic simulation: today's cards all get a "Good" rating and move forward.
+    # This only affects how future days are projected — today stays at today_load.
     if optimistic:
         for c in rows:
             if c["due_at"] and c["due_at"] < end_of_today_utc:
@@ -777,33 +778,28 @@ def review_forecast(card_type: str = "", days: int = 30, optimistic: bool = True
                         new_due = datetime.fromisoformat(new_due.replace("Z", "+00:00"))
                     c["due_at"] = new_due
                 except Exception:
-                    pass  # leave at original due_at
+                    pass
 
-    # Bucket by NY date
+    # Bucket every card by its (possibly simulated) NY-local date
     by_date = {}
     for c in rows:
         if not c["due_at"]:
             continue
-        try:
-            local_date = c["due_at"].astimezone(ny).date()
-        except Exception:
-            local_date = c["due_at"].date()
+        local_date = c["due_at"].astimezone(ny).date()
         ds = str(local_date)
         by_date[ds] = by_date.get(ds, 0) + 1
 
     forecast = []
-    overdue = 0
-    for offset in range(-30, days + 1):
-        d = today + timedelta(days=offset)
+    for offset in range(0, days + 1):
+        d = today + _td(days=offset)
         ds = str(d)
         n = by_date.get(ds, 0)
-        if offset < 0:
-            overdue += n
-        else:
-            forecast.append({"date": ds, "count": n, "offset": offset})
-    if forecast and overdue:
-        forecast[0]["count"] += overdue
-        forecast[0]["overdue_included"] = overdue
+        forecast.append({"date": ds, "count": n, "offset": offset})
+
+    # Override today's count with the actual current workload
+    if forecast:
+        forecast[0]["count"] = today_load
+
     return {"forecast": forecast, "card_type": card_type or "all", "optimistic": optimistic}
 
 
