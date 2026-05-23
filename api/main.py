@@ -12,7 +12,7 @@ from pydantic import BaseModel
 import psycopg2
 import psycopg2.extras
 from lib.db import get_conn, release_conn, load_next_arc_episode
-from lib.fsrs import new_card, review as fsrs_review
+from lib.fsrs import new_card, review as fsrs_review, preview_intervals as fsrs_preview
 from lib.auth import auth_middleware, make_token, password_matches, SESSION_COOKIE, SESSION_TTL
 
 # In cloud deploys, Google credentials come via env var as raw JSON. Materialise to a file
@@ -724,29 +724,73 @@ def get_due_cards(limit: int = 50, card_type: str = ""):
         """, (card_type, card_type, limit,))
         rows = cur.fetchall()
     release_conn(conn)
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        d = dict(r)
+        # Compute what each rating would schedule next, for the UI button labels
+        try:
+            d["preview_intervals"] = fsrs_preview(d)
+        except Exception:
+            d["preview_intervals"] = {1: "?", 2: "?", 3: "?", 4: "?"}
+        out.append(d)
+    return out
 
 
 @app.get("/api/review/forecast")
-def review_forecast(card_type: str = "", days: int = 30):
-    """Return number of cards becoming due each calendar day (NY tz) for next N days."""
-    conn = get_conn()
-    with conn.cursor() as cur:
-        cur.execute("""
-            SELECT
-                DATE(due_at AT TIME ZONE 'America/New_York') AS d,
-                COUNT(*) AS cards
-            FROM cards
-            WHERE (%s = '' OR card_type = %s)
-              AND due_at < (((NOW() AT TIME ZONE 'America/New_York' - INTERVAL '4 hours')::date + (%s::int + 1) * INTERVAL '1 day' + INTERVAL '4 hours') AT TIME ZONE 'America/New_York')
-            GROUP BY 1 ORDER BY 1
-        """, (card_type, card_type, days))
-        rows = cur.fetchall()
-    release_conn(conn)
-    by_date = {str(r[0]): r[1] for r in rows}
-
+def review_forecast(card_type: str = "", days: int = 30, optimistic: bool = True):
+    """Forecast cards due per day. With optimistic=True (default), simulates rating
+    today's due cards as Good and uses their simulated future due_at — gives a
+    realistic view of what tomorrow/this week look like *after* you do today's work."""
     from datetime import date as _date, timedelta
     today = _date.today()
+    conn = get_conn()
+    # Pull all cards (with type filter); we need full state to simulate
+    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        cur.execute("""
+            SELECT id, card_type, due_at, last_review, stability, difficulty, state,
+                   reps, lapses, step, elapsed_days, scheduled_days
+            FROM cards
+            WHERE (%s = '' OR card_type = %s)
+        """, (card_type, card_type))
+        rows = [dict(r) for r in cur.fetchall()]
+    release_conn(conn)
+
+    # End-of-today cutoff in NY (matches the "due today" SQL elsewhere)
+    from datetime import datetime, timezone, timedelta as _td
+    try:
+        from zoneinfo import ZoneInfo
+        ny = ZoneInfo("America/New_York")
+        now_local = datetime.now(ny)
+        eod_local = (now_local - _td(hours=4)).replace(hour=4, minute=0, second=0, microsecond=0) + _td(days=1)
+        end_of_today_utc = eod_local.astimezone(timezone.utc)
+    except Exception:
+        end_of_today_utc = datetime.now(timezone.utc) + _td(hours=12)
+
+    # If optimistic: simulate rating Good (3) for each card due today
+    if optimistic:
+        for c in rows:
+            if c["due_at"] and c["due_at"] < end_of_today_utc:
+                try:
+                    updated, _ = fsrs_review(c, 3)
+                    new_due = updated.get("due_at")
+                    if isinstance(new_due, str):
+                        new_due = datetime.fromisoformat(new_due.replace("Z", "+00:00"))
+                    c["due_at"] = new_due
+                except Exception:
+                    pass  # leave at original due_at
+
+    # Bucket by NY date
+    by_date = {}
+    for c in rows:
+        if not c["due_at"]:
+            continue
+        try:
+            local_date = c["due_at"].astimezone(ny).date()
+        except Exception:
+            local_date = c["due_at"].date()
+        ds = str(local_date)
+        by_date[ds] = by_date.get(ds, 0) + 1
+
     forecast = []
     overdue = 0
     for offset in range(-30, days + 1):
@@ -757,11 +801,10 @@ def review_forecast(card_type: str = "", days: int = 30):
             overdue += n
         else:
             forecast.append({"date": ds, "count": n, "offset": offset})
-    # Bucket all overdue into today
     if forecast and overdue:
         forecast[0]["count"] += overdue
         forecast[0]["overdue_included"] = overdue
-    return {"forecast": forecast, "card_type": card_type or "all"}
+    return {"forecast": forecast, "card_type": card_type or "all", "optimistic": optimistic}
 
 
 @app.get("/api/review/stats")

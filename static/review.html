@@ -509,7 +509,7 @@ function doneCount() { return completed.size; }
 // ── Boot ─────────────────────────────────────────────────
 async function load() {
   const typeParam = deckType ? `&card_type=${deckType}` : '';
-  const res = await fetch(`/api/review/due?limit=100${typeParam}`);
+  const res = await fetch(`/api/review/due?limit=1000${typeParam}`);
   queue = await res.json();
   totalCount = queue.length;
   completed = new Set();
@@ -573,6 +573,11 @@ function renderCard(card) {
   const isKanji = card.card_type === 'kanji';
   const keyword = card.keyword || card.rtk_keyword || card.item_key;
   const cd = card.card_data || {};
+  const pv = card.preview_intervals || {};
+  const ivLabel = (rating, prefix) => {
+    const interval = pv[rating] || pv[String(rating)] || '?';
+    return `${prefix} · ${interval}`;
+  };
 
   const frontHtml = isKanji
     ? `<div class="card-front-keyword">${esc(keyword)}</div>`
@@ -595,19 +600,19 @@ function renderCard(card) {
     <div class="rating-row" id="rating-row" style="display:none">
       <button class="rating-btn again" onclick="rate(1)">
         Fail
-        <span class="rating-label-sub">F · &lt;1m</span>
+        <span class="rating-label-sub">${ivLabel(1, 'F')}</span>
       </button>
       <button class="rating-btn hard" onclick="rate(2)">
         Hard
-        <span class="rating-label-sub">2 · ~10m</span>
+        <span class="rating-label-sub">${ivLabel(2, '2')}</span>
       </button>
       <button class="rating-btn good" onclick="rate(3)">
         Good
-        <span class="rating-label-sub">space · next</span>
+        <span class="rating-label-sub">${ivLabel(3, 'space')}</span>
       </button>
       <button class="rating-btn easy" onclick="rate(4)">
         Easy
-        <span class="rating-label-sub">4 · skip</span>
+        <span class="rating-label-sub">${ivLabel(4, '4')}</span>
       </button>
     </div>
     <div class="card-actions-row" id="card-actions" style="display:none">

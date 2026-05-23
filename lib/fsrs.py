@@ -18,7 +18,14 @@ ROLLOVER_HOUR = 4
 # RTK kanji are pre-learned in Anki, vocab is encountered in passage context — neither
 # needs FSRS's stepped learning phase. Without this, "Good" reschedules cards 10 min out
 # and they cycle back into the queue instead of graduating.
-_scheduler = Scheduler(learning_steps=(), relearning_steps=())
+# desired_retention=0.85 → intervals ~50% longer than the default 0.9 target.
+# Tuned for the user's daily-review pattern; the default was producing 3-day intervals
+# even for kanji reviewed 20+ times correctly.
+_scheduler = Scheduler(
+    learning_steps=(),
+    relearning_steps=(),
+    desired_retention=0.85,
+)
 
 
 def _logical_now() -> datetime:
@@ -61,14 +68,47 @@ def review(card_dict: dict, rating: int) -> tuple[dict, dict]:
     # off the previous stored values so they actually increment in the DB.
     result["reps"] = (card_dict.get("reps") or 0) + 1
     result["lapses"] = (card_dict.get("lapses") or 0) + (1 if rating == 1 else 0)
+    # Compute the actual scheduled interval — FSRS lib's scheduled_days is unreliable
+    sched_days = 0
+    if updated_card.due and updated_card.last_review:
+        sched_days = max(0, round((updated_card.due - updated_card.last_review).total_seconds() / 86400))
     return result, {
         "rating": rating,
         "state_before": _STATE_NAME.get(card.state, "learning"),
         "state_after": _STATE_NAME.get(updated_card.state, "learning"),
         "stability": updated_card.stability,
         "difficulty": updated_card.difficulty,
-        "scheduled_days": updated_card.scheduled_days if hasattr(updated_card, "scheduled_days") else 0,
+        "scheduled_days": sched_days,
     }
+
+
+def preview_intervals(card_dict: dict) -> dict:
+    """For a given card, simulate each rating (1-4) without persisting and return
+    short interval labels like {1: "<1m", 2: "10m", 3: "5d", 4: "8d"} for the UI."""
+    out = {}
+    now = _logical_now()
+    for rating in (1, 2, 3, 4):
+        c = _dict_to_card(card_dict)
+        r = Rating(rating)
+        try:
+            updated, _ = _scheduler.review_card(c, r, review_datetime=now)
+            delta_sec = (updated.due - now).total_seconds()
+        except Exception:
+            out[rating] = "?"
+            continue
+        if delta_sec < 60:
+            out[rating] = "<1m"
+        elif delta_sec < 3600:
+            out[rating] = f"{int(delta_sec/60)}m"
+        elif delta_sec < 86400:
+            out[rating] = f"{int(delta_sec/3600)}h"
+        elif delta_sec < 30*86400:
+            out[rating] = f"{round(delta_sec/86400)}d"
+        elif delta_sec < 365*86400:
+            out[rating] = f"{round(delta_sec/(30*86400))}mo"
+        else:
+            out[rating] = f"{round(delta_sec/(365*86400))}y"
+    return out
 
 
 def _card_to_dict(card: Card) -> dict:
