@@ -123,6 +123,11 @@
 <div class="vocab-wrap">
   <div class="vocab-toolbar">
     <input class="vocab-search" id="search" type="search" placeholder="Search words or definitions…" oninput="render()">
+    <select id="sort-mode" onchange="render()" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-family:var(--ui);font-size:0.85rem;">
+      <option value="recent">Sort: recent first</option>
+      <option value="oldest">Sort: oldest first</option>
+      <option value="passage">Sort: by passage (chronological)</option>
+    </select>
     <span class="vocab-count" id="count"></span>
     <button class="btn" onclick="toggleMaturity()">Maturity</button>
     <button class="btn" id="btn-fix" onclick="fixBases()">Fix definitions</button>
@@ -163,13 +168,32 @@ async function load() {
 
 function render() {
   const q = document.getElementById('search').value.trim().toLowerCase();
-  const filtered = q ? allCards.filter(c => {
+  const sortMode = document.getElementById('sort-mode').value;
+  let filtered = q ? allCards.filter(c => {
     const cd = c.card_data || {};
     return c.item_key.includes(q)
       || (cd.reading || '').includes(q)
       || (cd.definition || '').toLowerCase().includes(q)
       || (cd.sentence_plain || '').includes(q);
-  }) : allCards;
+  }) : allCards.slice();
+
+  // Sort
+  if (sortMode === 'recent') {
+    filtered.sort((a, b) => b.id - a.id);
+  } else if (sortMode === 'oldest') {
+    filtered.sort((a, b) => a.id - b.id);
+  } else if (sortMode === 'passage') {
+    // Group by passage, within passage by sentence_idx, then by add order (id)
+    filtered.sort((a, b) => {
+      const pa = (a.card_data || {}).passage_id || '';
+      const pb = (b.card_data || {}).passage_id || '';
+      if (pa !== pb) return pa.localeCompare(pb);
+      const sa = (a.card_data || {}).sentence_idx ?? 999;
+      const sb = (b.card_data || {}).sentence_idx ?? 999;
+      if (sa !== sb) return sa - sb;
+      return a.id - b.id;
+    });
+  }
 
   document.getElementById('count').textContent = `${filtered.length} word${filtered.length !== 1 ? 's' : ''}`;
 

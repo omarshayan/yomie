@@ -195,12 +195,14 @@ class VocabAddRequest(BaseModel):
 
 @app.get("/api/vocab/added")
 def get_added_vocab():
+    """Return {item_key: card_id} so the frontend can both check membership and
+    delete by id when toggling Add → Remove."""
     conn = get_conn()
     with conn.cursor() as cur:
-        cur.execute("SELECT item_key FROM cards WHERE card_type = 'vocab'")
-        words = {row[0] for row in cur.fetchall()}
+        cur.execute("SELECT id, item_key FROM cards WHERE card_type = 'vocab'")
+        out = {row[1]: row[0] for row in cur.fetchall()}
     release_conn(conn)
-    return list(words)
+    return out
 
 
 def _fill_base_fields(base: str, surface: str, base_reading: str, base_definition: str):

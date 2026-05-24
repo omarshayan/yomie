@@ -425,6 +425,11 @@ def annotate_text(text):
 
 Full text for context: {text}
 
+TOKENIZATION RULES — important:
+- Quote characters 「 」 『 』 must ALWAYS be standalone tokens. Never merge them with the words they surround. e.g. 「もうすぐ着く」 → ["「", "もうすぐ", "着く", "」"], not a single "「もうすぐ着く」" token.
+- Other punctuation (。、!?…—) likewise gets its own token.
+- Each verb/adverb/noun is its own token, even inside dialogue.
+
 For each token return:
   "surface"      — text as written
   "base"         — dictionary form

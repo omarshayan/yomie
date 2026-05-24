@@ -170,7 +170,7 @@
   <div class="card-pitch" id="card-pitch"></div>
   <div id="card-steps"></div>
   <div class="card-grammar" id="card-grammar"></div>
-  <button class="btn-anki" id="btn-anki" onclick="addToReview()">+ Add to Review</button>
+  <div id="anki-actions" style="margin-top:16px"></div>
 
   <div class="grammar-chat" id="grammar-chat">
     <div class="chat-messages" id="chat-messages"></div>
@@ -196,7 +196,7 @@ let spacesOn = false;
 let activeToken = null;
 let kanjiMap = {};
 let passageId = null;
-let addedWords = new Set();
+let addedWords = {};  // item_key → card_id
 let chatSentence = '';
 let chatBreakdown = '';
 let chatHistories = {};   // keyed by sentence index, persists until page unload
@@ -425,18 +425,7 @@ function showCard(idx) {
     grammarEl.style.display = 'none';
   }
 
-  const ankiBtn = document.getElementById('btn-anki');
-  ankiBtn.style.display = '';
-  const frontWord = tok.base || tok.surface;
-  if (addedWords.has(tok.surface) || addedWords.has(frontWord)) {
-    ankiBtn.textContent = 'Added ✓';
-    ankiBtn.classList.add('added');
-    ankiBtn.disabled = true;
-  } else {
-    ankiBtn.textContent = '+ Add to Review';
-    ankiBtn.classList.remove('added');
-    ankiBtn.disabled = false;
-  }
+  renderAnkiActions(tok);
 
   document.getElementById('grammar-chat').style.display = 'none';
   document.getElementById('word-card').classList.add('open');
@@ -498,7 +487,7 @@ function explainSentence(sentenceIdx) {
   document.getElementById('card-pitch').style.display = 'none';
   document.getElementById('card-steps').style.display = 'none';
   document.getElementById('card-grammar').style.display = 'none';
-  document.getElementById('btn-anki').style.display = 'none';
+  document.getElementById('anki-actions').style.display = 'none';
 
   const defEl = document.getElementById('card-definition');
   defEl.innerHTML = breakdown ? renderMarkdown(breakdown) : 'No breakdown available — regenerate this passage.';
@@ -551,16 +540,72 @@ function buildSentenceRuby(group) {
   }).join('');
 }
 
-async function addToReview() {
+function renderAnkiActions(tok) {
+  const wrap = document.getElementById('anki-actions');
+  if (!wrap) return;
+  wrap.style.display = '';
+  const surface = tok.surface;
+  const base = (tok.base && tok.base !== surface) ? tok.base : '';
+  const baseReading = tok.base_reading || '';
+  const reading = tok.reading || '';
+
+  // If either form is already in our deck, prefer to show Remove
+  const existingKey = addedWords[surface] !== undefined ? surface
+                    : addedWords[base] !== undefined ? base : null;
+  if (existingKey) {
+    const id = addedWords[existingKey];
+    const label = `${existingKey}${existingKey === base && baseReading ? ` (${baseReading})` : (reading && reading !== existingKey ? ` (${reading})` : '')}`;
+    wrap.innerHTML = `<button class="btn-anki added" onclick="removeFromReview(${id}, '${existingKey}')">Remove ${esc(label)}</button>`;
+    return;
+  }
+
+  // Not yet added — offer base (primary) and surface (alternative if different)
+  const primaryKey = base || surface;
+  const primaryReading = base ? baseReading : (reading && reading !== surface ? reading : '');
+  const primaryLabel = `${primaryKey}${primaryReading ? ` (${primaryReading})` : ''}`;
+  let html = `<button class="btn-anki" onclick="addToReview('base')">+ Add ${esc(primaryLabel)}${base ? ' — base form' : ''}</button>`;
+  if (base) {
+    const surfReading = reading && reading !== surface ? ` (${reading})` : '';
+    html += `<div style="font-size:0.78rem;color:var(--muted);margin-top:6px;text-align:center">
+      or <a href="#" onclick="event.preventDefault();addToReview('surface')" style="color:var(--accent);text-decoration:underline">add as ${esc(surface + surfReading)}</a> instead
+    </div>`;
+  }
+  wrap.innerHTML = html;
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+async function removeFromReview(cardId, key) {
+  if (!confirm(`Remove "${key}" from vocab?`)) return;
+  const wrap = document.getElementById('anki-actions');
+  wrap.innerHTML = `<div style="text-align:center;font-size:0.85rem;color:var(--muted)">Removing…</div>`;
+  try {
+    const res = await fetch(`/api/vocab/delete/${cardId}`, {method: 'DELETE'});
+    if (!res.ok) throw new Error('failed');
+    delete addedWords[key];
+    if (currentWord) renderAnkiActions(currentWord);
+  } catch (e) {
+    wrap.innerHTML = `<div style="color:var(--accent);font-size:0.85rem;text-align:center">× Failed to remove</div>`;
+  }
+}
+
+async function addToReview(formChoice) {
   if (!currentWord) return;
-  const btn = document.getElementById('btn-anki');
   const surface = currentWord.surface;
   const base = (currentWord.base && currentWord.base !== surface) ? currentWord.base : '';
-  const frontWord = base || surface;
-  if (addedWords.has(surface) || addedWords.has(frontWord)) return;
+  // Choose which form to save based on user pick (default = base if available)
+  const useBase = formChoice !== 'surface' && base;
+  const frontWord = useBase ? base : surface;
+  if (addedWords[surface] !== undefined || addedWords[frontWord] !== undefined) {
+    // Already added — make sure the UI reflects it
+    renderAnkiActions(currentWord);
+    return;
+  }
 
-  btn.textContent = 'Adding…';
-  btn.disabled = true;
+  const wrap = document.getElementById('anki-actions');
+  if (wrap) wrap.innerHTML = `<div style="text-align:center;font-size:0.85rem;color:var(--muted)">Adding ${esc(frontWord)}…</div>`;
 
   // Find the sentence containing the active token
   const groups = groupTokensBySentence();
@@ -610,17 +655,13 @@ async function addToReview() {
     });
     const data = await res.json();
     if (!res.ok && res.status !== 409) throw new Error(data.detail || 'Failed');
-    addedWords.add(frontWord);
-    btn.textContent = 'Added ✓';
-    btn.classList.add('added');
+    // Re-fetch the added-map to get the new card id, then re-render
+    const addedRes = await fetch('/api/vocab/added');
+    if (addedRes.ok) addedWords = await addedRes.json();
+    if (currentWord) renderAnkiActions(currentWord);
   } catch (e) {
-    btn.textContent = '× Failed';
-    btn.disabled = false;
-    setTimeout(() => {
-      btn.textContent = '+ Add to Review';
-      btn.disabled = false;
-      btn.classList.remove('added');
-    }, 3000);
+    if (wrap) wrap.innerHTML = `<div style="color:var(--accent);font-size:0.85rem;text-align:center">× Failed — ${esc(e.message)}</div>`;
+    setTimeout(() => { if (currentWord) renderAnkiActions(currentWord); }, 2500);
   }
 }
 
@@ -734,7 +775,7 @@ async function load() {
     fetch('/api/vocab/added'),
   ]);
   if (kanjiRes.ok) kanjiMap = await kanjiRes.json();
-  if (addedRes.ok) addedWords = new Set(await addedRes.json());
+  if (addedRes.ok) addedWords = await addedRes.json();
   const res = passageRes;
   if (!res.ok) { location.href = '/'; return; }
 
@@ -766,15 +807,8 @@ document.addEventListener('visibilitychange', async () => {
   if (!document.hidden) {
     const res = await fetch('/api/vocab/added');
     if (res.ok) {
-      addedWords = new Set(await res.json());
-      if (currentWord) {
-        const frontWord = currentWord.base || currentWord.surface;
-        const btn = document.getElementById('btn-anki');
-        const isAdded = addedWords.has(currentWord.surface) || addedWords.has(frontWord);
-        btn.textContent = isAdded ? 'Added ✓' : '+ Add to Review';
-        btn.classList.toggle('added', isAdded);
-        btn.disabled = isAdded;
-      }
+      addedWords = await res.json();
+      if (currentWord) renderAnkiActions(currentWord);
     }
   }
 });
