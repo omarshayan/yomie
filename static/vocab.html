@@ -221,7 +221,7 @@ function render() {
       <div class="vocab-def">${esc(def)}</div>
       <div class="vocab-state ${c.state}">${stateLabel}${dueStr ? ' · ' + dueStr : ''}</div>
       <div class="vocab-detail">
-        <button class="btn" style="padding:3px 12px;font-size:0.78rem;margin-bottom:10px" onclick="event.stopPropagation();speakWord('${word}')">▶ pronounce</button>
+        <button class="btn" style="padding:3px 12px;font-size:0.78rem;margin-bottom:10px" onclick="event.stopPropagation();speakWord('${reading || word}')">▶ pronounce</button>
         <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:0.78rem;margin-bottom:10px">
           <span style="color:var(--muted)">Maturity:</span><span>${matName}${c.scheduled_days != null && c.scheduled_days > 0 ? ` · ${c.scheduled_days}d interval` : ''}</span>
           <span style="color:var(--muted)">Next due:</span><span>${fmtFull(c.due_at)} <span style="color:var(--muted)">(${daysFromNow(c.due_at)})</span></span>

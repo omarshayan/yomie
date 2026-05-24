@@ -77,6 +77,12 @@
       -webkit-tap-highlight-color: transparent;
       min-height: 320px;
     }
+    /* Allow text selection / copy on the back face — front side stays unselectable
+       so tapping it flips cleanly without selecting the keyword. */
+    .flip-back, .flip-back * {
+      user-select: text;
+      -webkit-user-select: text;
+    }
 
     .flip-card {
       width: 100%;
@@ -710,7 +716,7 @@ function renderVocabBack(card) {
 
   return `
     <div style="font-size:2rem;font-family:var(--jp);text-align:center;line-height:1.4;margin-bottom:6px;width:100%">${wordFuri}</div>
-    <button class="btn" style="padding:2px 12px;font-size:0.75rem;margin-bottom:4px" onclick="event.stopPropagation();speakWord('${word}')">▶ pronounce</button>
+    <button class="btn" style="padding:2px 12px;font-size:0.75rem;margin-bottom:4px" onclick="event.stopPropagation();speakWord('${reading || word}')">▶ pronounce</button>
     ${pitchStr ? `<div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;width:100%;text-align:center">Pitch: ${pitchStr}</div>` : ''}
     <div class="back-section-label" style="width:100%">Meaning</div>
     <div class="back-definition">${esc(definition)}</div>
@@ -765,10 +771,12 @@ function flipCard() {
   document.getElementById('rating-row').style.display = 'flex';
   // card-actions (Bury + Undo) is always visible via CSS
 
-  // Auto-play word pronunciation for vocab cards
+  // Auto-play word pronunciation for vocab cards — use the hiragana reading so
+  // Google TTS picks the right reading (e.g. 外 → そと, not がい)
   const card = queue[0];
   if (card && card.card_type === 'vocab') {
-    speakWord(card.item_key);
+    const cd = card.card_data || {};
+    speakWord(cd.base_reading || cd.reading || card.item_key);
   }
 }
 
