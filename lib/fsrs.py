@@ -56,15 +56,26 @@ def new_card() -> dict:
     return _card_to_dict(card)
 
 
+FIXED_DIFFICULTY = 5.0  # FSRS median; we don't expose Hard/Easy so difficulty stays constant
+
+
 def review(card_dict: dict, rating: int) -> tuple[dict, dict]:
     """
-    Given a stored card dict and a rating (1=Again, 2=Hard, 3=Good, 4=Easy),
-    return (updated_card_dict, review_log_dict).
+    Given a stored card dict and a rating (1=Again, 3=Good only — we don't expose
+    Hard or Easy), return (updated_card_dict, review_log_dict).
     """
+    # Normalise: only Again (1) and Good (3) are real ratings; anything else → Good
+    if rating not in (1, 3):
+        rating = 3
+    # Pin difficulty so it never drifts based on rating patterns
+    card_dict = dict(card_dict)
+    card_dict["difficulty"] = FIXED_DIFFICULTY
     card = _dict_to_card(card_dict)
     r = Rating(rating)
     now = _logical_now()
     updated_card, log = _scheduler.review_card(card, r, review_datetime=now)
+    # Force difficulty back to constant before persisting
+    updated_card.difficulty = FIXED_DIFFICULTY
     result = _card_to_dict(updated_card)
     # The FSRS Card class no longer exposes reps/lapses — track them ourselves
     # off the previous stored values so they actually increment in the DB.

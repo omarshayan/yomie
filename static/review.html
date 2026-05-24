@@ -574,10 +574,7 @@ function renderCard(card) {
   const keyword = card.keyword || card.rtk_keyword || card.item_key;
   const cd = card.card_data || {};
   const pv = card.preview_intervals || {};
-  const ivLabel = (rating, prefix) => {
-    const interval = pv[rating] || pv[String(rating)] || '?';
-    return `${prefix} · ${interval}`;
-  };
+  const ivLabel = (rating, _prefix) => pv[rating] || pv[String(rating)] || '?';
 
   const frontHtml = isKanji
     ? `<div class="card-front-keyword">${esc(keyword)}</div>`
@@ -599,25 +596,17 @@ function renderCard(card) {
     <p class="flip-hint" id="flip-hint">tap · space to reveal</p>
     <div class="rating-row" id="rating-row" style="display:none">
       <button class="rating-btn again" onclick="rate(1)">
-        Fail
-        <span class="rating-label-sub">${ivLabel(1, 'F')}</span>
-      </button>
-      <button class="rating-btn hard" onclick="rate(2)">
-        Hard
-        <span class="rating-label-sub">${ivLabel(2, '2')}</span>
+        Missed
+        <span class="rating-label-sub">F · ${ivLabel(1, '')}</span>
       </button>
       <button class="rating-btn good" onclick="rate(3)">
-        Good
-        <span class="rating-label-sub">${ivLabel(3, 'space')}</span>
-      </button>
-      <button class="rating-btn easy" onclick="rate(4)">
-        Easy
-        <span class="rating-label-sub">${ivLabel(4, '4')}</span>
+        Got it
+        <span class="rating-label-sub">space · ${ivLabel(3, '')}</span>
       </button>
     </div>
-    <div class="card-actions-row" id="card-actions" style="display:none">
+    <div class="card-actions-row" id="card-actions">
       <button class="btn btn-bury" onclick="buryCard()">Bury (tomorrow)</button>
-      <button class="btn btn-undo" id="btn-undo" style="display:none" onclick="undoLast()">↩ Undo</button>
+      <button class="btn btn-undo" id="btn-undo" onclick="undoLast()">↩ Undo last</button>
     </div>
   `;
 }
@@ -774,8 +763,7 @@ function flipCard() {
   fc.classList.add('flipped');
   document.getElementById('flip-hint').style.display = 'none';
   document.getElementById('rating-row').style.display = 'flex';
-  const actions = document.getElementById('card-actions');
-  if (actions) actions.style.display = 'flex';
+  // card-actions (Bury + Undo) is always visible via CSS
 
   // Auto-play word pronunciation for vocab cards
   const card = queue[0];
@@ -814,8 +802,6 @@ async function rate(rating) {
     showDone();
   } else {
     renderCard(queue[0]);
-    const undoBtn = document.getElementById('btn-undo');
-    if (undoBtn) undoBtn.style.display = 'inline-flex';
   }
 }
 
@@ -842,7 +828,7 @@ async function undoLast() {
 
 // ── Bury ──────────────────────────────────────────────────
 async function buryCard() {
-  if (!flipped) return;
+  // Allow burying without flipping — useful when you accidentally spoiled yourself
   const card = queue[0];
   if (!card) return;
   queue.shift();
@@ -876,22 +862,17 @@ function showDone() {
   `;
 }
 
-// ── Keyboard shortcuts ────────────────────────────────────
+// ── Keyboard shortcuts (2-button system) ─────────────────
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     if (!flipped) flipCard();
-    else rate(3);  // space when flipped = Good
+    else rate(3);  // space when flipped = Got it
     return;
   }
   if (e.key === 'f' || e.key === 'F') { e.preventDefault(); if (flipped) rate(1); return; }
   if ((e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); undoLast(); return; }
-  if (!flipped) return;
-  if (e.key === '1') rate(1);
-  else if (e.key === '2') rate(2);
-  else if (e.key === '3') rate(3);
-  else if (e.key === '4') rate(4);
 });
 
 load();
