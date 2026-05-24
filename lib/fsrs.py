@@ -5,6 +5,11 @@ Converts between our Postgres card dicts and the library's Card objects.
 from datetime import datetime, timezone, timedelta
 from fsrs import Scheduler, Card, Rating, State
 
+# Anki-like learning + relearning steps. Fail puts you back into a short step
+# (10 min, same session), and a new card walks 1m → 10m → graduate to Review.
+_LEARNING_STEPS = (timedelta(minutes=1), timedelta(minutes=10))
+_RELEARNING_STEPS = (timedelta(minutes=10),)
+
 try:
     from zoneinfo import ZoneInfo
     _LOCAL_TZ = ZoneInfo("America/New_York")
@@ -18,13 +23,10 @@ ROLLOVER_HOUR = 4
 # RTK kanji are pre-learned in Anki, vocab is encountered in passage context — neither
 # needs FSRS's stepped learning phase. Without this, "Good" reschedules cards 10 min out
 # and they cycle back into the queue instead of graduating.
-# desired_retention=0.85 → intervals ~50% longer than the default 0.9 target.
-# Tuned for the user's daily-review pattern; the default was producing 3-day intervals
-# even for kanji reviewed 20+ times correctly.
 _scheduler = Scheduler(
-    learning_steps=(),
-    relearning_steps=(),
-    desired_retention=0.85,
+    learning_steps=_LEARNING_STEPS,
+    relearning_steps=_RELEARNING_STEPS,
+    desired_retention=0.9,
 )
 
 
