@@ -1,179 +1,205 @@
 """
-FSRS-5 wrapper around the `fsrs` package.
-Converts between our Postgres card dicts and the library's Card objects.
+Pure SM-2 scheduler matching Anki's defaults.
+
+Two-button rating system:
+  1 = Missed (Again in Anki)
+  3 = Got it (Good in Anki)
+Hard/Easy buttons are not exposed. Ease factor is held constant (no per-card
+difficulty drift).
+
+Anki defaults reproduced here:
+- Learning steps: 1m → 10m → graduate to Review at 1 day
+- Graduating interval: 1 day
+- Good multiplier: 2.5×
+- Relearning step on lapse: 10m → back to Review at 1 day
+- Min interval: 1 day; intervals get small fuzz so cards don't pile up
+
+The cards table still has stability/difficulty columns (legacy from FSRS days);
+this scheduler keeps them populated for backward compatibility but the values
+are not used algorithmically. The source of truth is `scheduled_days` + state.
 """
 from datetime import datetime, timezone, timedelta
-from fsrs import Scheduler, Card, Rating, State
+import random as _random
+import math
 
-# Anki-like learning + relearning steps. Fail puts you back into a short step
-# (10 min, same session), and a new card walks 1m → 10m → graduate to Review.
-_LEARNING_STEPS = (timedelta(minutes=1), timedelta(minutes=10))
-_RELEARNING_STEPS = (timedelta(minutes=10),)
+# ── Anki defaults ─────────────────────────────────────────────
+LEARNING_STEPS_SEC = [60, 600]     # 1 minute, 10 minutes
+RELEARNING_STEP_SEC = 600          # 10 minutes
+GRADUATING_INTERVAL_D = 1          # interval after passing all learning steps
+GOOD_MULTIPLIER = 2.5              # interval × 2.5 on Good
+MIN_INTERVAL_D = 1
+MAX_INTERVAL_D = 365 * 50          # 50-year sanity cap
 
-try:
-    from zoneinfo import ZoneInfo
-    _LOCAL_TZ = ZoneInfo("America/New_York")
-except Exception:
-    _LOCAL_TZ = None
-
-# Reviews done before this hour (local) count as the previous calendar day
-ROLLOVER_HOUR = 4
-
-# No learning/relearning steps: every rating gives a day-scale interval immediately.
-# RTK kanji are pre-learned in Anki, vocab is encountered in passage context — neither
-# needs FSRS's stepped learning phase. Without this, "Good" reschedules cards 10 min out
-# and they cycle back into the queue instead of graduating.
-_scheduler = Scheduler(
-    learning_steps=_LEARNING_STEPS,
-    relearning_steps=_RELEARNING_STEPS,
-    desired_retention=0.9,
-)
+# State names — preserved from FSRS era so DB enums don't change
+_VALID_STATES = {"new", "learning", "review", "relearning"}
 
 
-def _logical_now() -> datetime:
-    """Real wall-clock time. The 4am rollover is applied at the 'is this card due today'
-    SQL query layer, NOT to the FSRS scheduling timestamp — pinning review_datetime
-    to a previous-day moment caused multiple reviews in the rollover window to share
-    the same logical timestamp, which broke FSRS elapsed-time calculations."""
+def _now() -> datetime:
     return datetime.now(timezone.utc)
 
-# Map string state names to State enum
-_STATE_MAP = {
-    "new": State.Learning,       # new cards start in Learning
-    "learning": State.Learning,
-    "review": State.Review,
-    "relearning": State.Relearning,
-}
-_STATE_NAME = {
-    State.Learning: "learning",
-    State.Review: "review",
-    State.Relearning: "relearning",
-}
+
+def _parse_dt(v):
+    if v is None or isinstance(v, datetime):
+        return v
+    s = str(v)
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def _fuzz(interval_days: float, seed: int) -> float:
+    """Anki-style interval fuzz. Deterministic per (seed) so previews match
+    the actual saved interval."""
+    rng = _random.Random(seed)
+    if interval_days < 2.5:
+        return interval_days
+    if interval_days < 7:
+        spread = 0.15            # ±15%
+    elif interval_days < 30:
+        spread = 0.10            # ±10%
+    else:
+        spread = 0.05            # ±5%
+    return interval_days * (1 + rng.uniform(-spread, spread))
 
 
 def new_card() -> dict:
-    card = Card()
-    return _card_to_dict(card)
+    now = _now()
+    return {
+        "due_at": now.isoformat(),
+        "last_review": None,
+        "scheduled_days": 0,
+        "elapsed_days": 0,
+        "stability": None,
+        "difficulty": 5.0,
+        "state": "learning",
+        "step": 0,
+        "reps": 0,
+        "lapses": 0,
+    }
 
 
-FIXED_DIFFICULTY = 5.0  # FSRS median; we don't expose Hard/Easy so difficulty stays constant
+def _format_interval(seconds: float) -> str:
+    if seconds < 60:
+        return "<1m"
+    if seconds < 3600:
+        return f"{int(seconds / 60)}m"
+    if seconds < 86400:
+        return f"{int(seconds / 3600)}h"
+    days = seconds / 86400
+    if days < 30:
+        return f"{round(days)}d"
+    if days < 365:
+        return f"{round(days / 30)}mo"
+    return f"{round(days / 365)}y"
+
+
+def _compute_next(card_dict: dict, rating: int):
+    """Pure function — given current card state + rating (1 or 3), compute the
+    new state. Returns (new_state, new_step, new_interval_days, due_at, last_review)."""
+    if rating not in (1, 3):
+        rating = 3
+    now = _now()
+    state = (card_dict.get("state") or "learning").lower()
+    if state not in _VALID_STATES:
+        state = "learning"
+    step = card_dict.get("step") or 0
+    interval = float(card_dict.get("scheduled_days") or 0)
+
+    # Seed for deterministic fuzz: card.id × reps gives a stable per-rep seed
+    seed_base = int(card_dict.get("id") or 0)
+    reps = int(card_dict.get("reps") or 0)
+    fuzz_seed = seed_base * 1000 + reps + rating
+
+    new_state = state
+    new_step = step
+    new_interval = interval
+    due_delta_sec = None  # if set, due_at = now + this
+
+    if state in ("new", "learning"):
+        if rating == 1:
+            new_step = 0
+            new_state = "learning"
+        else:  # Got it
+            new_step = step + 1
+            if new_step >= len(LEARNING_STEPS_SEC):
+                # Graduate
+                new_state = "review"
+                new_interval = float(GRADUATING_INTERVAL_D)
+                new_step = 0
+        if new_state == "learning":
+            due_delta_sec = LEARNING_STEPS_SEC[new_step]
+
+    elif state == "review":
+        if rating == 1:
+            # Lapse → relearning queue, interval will reset
+            new_state = "relearning"
+            new_step = 0
+            new_interval = 0.0
+            due_delta_sec = RELEARNING_STEP_SEC
+        else:
+            old_iv = max(MIN_INTERVAL_D, interval)
+            new_interval = old_iv * GOOD_MULTIPLIER
+            new_interval = _fuzz(new_interval, fuzz_seed)
+            new_interval = max(MIN_INTERVAL_D, min(MAX_INTERVAL_D, new_interval))
+
+    elif state == "relearning":
+        if rating == 1:
+            new_state = "relearning"
+            new_step = 0
+            due_delta_sec = RELEARNING_STEP_SEC
+        else:
+            # Back to review with the graduating interval (Anki behavior on relearn step pass)
+            new_state = "review"
+            new_interval = float(GRADUATING_INTERVAL_D)
+            new_step = 0
+
+    if new_state == "review":
+        due = now + timedelta(days=new_interval)
+    else:
+        due = now + timedelta(seconds=due_delta_sec or 0)
+
+    return new_state, new_step, new_interval, due, now
 
 
 def review(card_dict: dict, rating: int) -> tuple[dict, dict]:
-    """
-    Given a stored card dict and a rating (1=Again, 3=Good only — we don't expose
-    Hard or Easy), return (updated_card_dict, review_log_dict).
-    """
-    # Normalise: only Again (1) and Good (3) are real ratings; anything else → Good
-    if rating not in (1, 3):
-        rating = 3
-    # Pin difficulty so it never drifts based on rating patterns
-    card_dict = dict(card_dict)
-    card_dict["difficulty"] = FIXED_DIFFICULTY
-    card = _dict_to_card(card_dict)
-    r = Rating(rating)
-    now = _logical_now()
-    updated_card, log = _scheduler.review_card(card, r, review_datetime=now)
-    # Force difficulty back to constant before persisting
-    updated_card.difficulty = FIXED_DIFFICULTY
-    result = _card_to_dict(updated_card)
-    # The FSRS Card class no longer exposes reps/lapses — track them ourselves
-    # off the previous stored values so they actually increment in the DB.
-    result["reps"] = (card_dict.get("reps") or 0) + 1
-    result["lapses"] = (card_dict.get("lapses") or 0) + (1 if rating == 1 else 0)
-    # Compute the actual scheduled interval — FSRS lib's scheduled_days is unreliable
-    sched_days = 0
-    if updated_card.due and updated_card.last_review:
-        sched_days = max(0, round((updated_card.due - updated_card.last_review).total_seconds() / 86400))
-    return result, {
-        "rating": rating,
-        "state_before": _STATE_NAME.get(card.state, "learning"),
-        "state_after": _STATE_NAME.get(updated_card.state, "learning"),
-        "stability": updated_card.stability,
-        "difficulty": updated_card.difficulty,
-        "scheduled_days": sched_days,
+    """Apply a rating and return (updated_card_dict, log_dict). Mirrors the
+    interface that api/main.py expects."""
+    state_before = (card_dict.get("state") or "learning").lower()
+    new_state, new_step, new_interval, due, now = _compute_next(card_dict, rating)
+
+    reps = int(card_dict.get("reps") or 0) + 1
+    lapses = int(card_dict.get("lapses") or 0)
+    if rating == 1 and state_before == "review":
+        lapses += 1
+
+    result = {
+        "due_at": due.isoformat(),
+        "last_review": now.isoformat(),
+        "scheduled_days": int(round(new_interval)) if new_state == "review" else 0,
+        "elapsed_days": 0,
+        # legacy columns — keep populated so existing DB code doesn't choke
+        "stability": float(new_interval) if new_state == "review" else None,
+        "difficulty": 5.0,
+        "state": new_state,
+        "step": new_step if new_state != "review" else None,
+        "reps": reps,
+        "lapses": lapses,
     }
+    log = {
+        "rating": rating,
+        "state_before": state_before,
+        "state_after": new_state,
+        "stability": float(new_interval) if new_state == "review" else 0.0,
+        "difficulty": 5.0,
+        "scheduled_days": int(round(new_interval)) if new_state == "review" else 0,
+    }
+    return result, log
 
 
 def preview_intervals(card_dict: dict) -> dict:
-    """For a given card, simulate each rating (1-4) without persisting and return
-    short interval labels like {1: "<1m", 2: "10m", 3: "5d", 4: "8d"} for the UI."""
+    """Return {1: "10m", 3: "5d"} preview labels for the two ratings.
+    Returns 4 entries so the existing UI keys (1/2/3/4) all work, even though
+    only 1 and 3 are real ratings."""
     out = {}
-    now = _logical_now()
     for rating in (1, 2, 3, 4):
-        c = _dict_to_card(card_dict)
-        r = Rating(rating)
-        try:
-            updated, _ = _scheduler.review_card(c, r, review_datetime=now)
-            delta_sec = (updated.due - now).total_seconds()
-        except Exception:
-            out[rating] = "?"
-            continue
-        if delta_sec < 60:
-            out[rating] = "<1m"
-        elif delta_sec < 3600:
-            out[rating] = f"{int(delta_sec/60)}m"
-        elif delta_sec < 86400:
-            out[rating] = f"{int(delta_sec/3600)}h"
-        elif delta_sec < 30*86400:
-            out[rating] = f"{round(delta_sec/86400)}d"
-        elif delta_sec < 365*86400:
-            out[rating] = f"{round(delta_sec/(30*86400))}mo"
-        else:
-            out[rating] = f"{round(delta_sec/(365*86400))}y"
+        _, _, _, due, now = _compute_next(card_dict, rating)
+        out[rating] = _format_interval((due - now).total_seconds())
     return out
-
-
-def _card_to_dict(card: Card) -> dict:
-    due = card.due
-    if due is None:
-        due = datetime.now(timezone.utc)
-    due_str = due.isoformat() if isinstance(due, datetime) else str(due)
-
-    last_review = card.last_review
-    last_review_str = last_review.isoformat() if isinstance(last_review, datetime) else None
-
-    # Compute scheduled_days from the actual interval — the fsrs library doesn't
-    # always populate it directly, so derive it ourselves.
-    sched_days = getattr(card, "scheduled_days", 0) or 0
-    if isinstance(due, datetime) and isinstance(last_review, datetime):
-        derived = (due - last_review).total_seconds() / 86400
-        sched_days = max(sched_days, round(derived))
-
-    return {
-        "due_at": due_str,
-        "stability": card.stability,
-        "difficulty": card.difficulty,
-        "elapsed_days": getattr(card, "elapsed_days", 0) or 0,
-        "scheduled_days": sched_days,
-        "reps": getattr(card, "reps", 0) or 0,
-        "lapses": getattr(card, "lapses", 0) or 0,
-        "state": _STATE_NAME.get(card.state, "learning"),
-        "last_review": last_review_str,
-        "step": card.step,
-    }
-
-
-def _dict_to_card(d: dict) -> Card:
-    card = Card()
-    card.due = _parse_dt(d.get("due_at"))
-    # Leave stability/difficulty as None for truly new cards so FSRS initialises them
-    stab = d.get("stability")
-    diff = d.get("difficulty")
-    card.stability = float(stab) if stab else None
-    card.difficulty = float(diff) if diff else None
-    card.last_review = _parse_dt(d["last_review"]) if d.get("last_review") else None
-    state_key = (d.get("state") or "new").lower()
-    card.state = _STATE_MAP.get(state_key, State.Learning)
-    if d.get("step") is not None:
-        card.step = d["step"]
-    return card
-
-
-def _parse_dt(s) -> datetime:
-    if not s:
-        return datetime.now(timezone.utc)
-    if isinstance(s, datetime):
-        return s if s.tzinfo else s.replace(tzinfo=timezone.utc)
-    dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
