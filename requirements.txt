@@ -8,3 +8,4 @@ boto3
 google-cloud-texttospeech
 fsrs
 requests
+pyopenjtalk-plus==0.4.1.post10

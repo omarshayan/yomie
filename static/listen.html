@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Listen — Yomie</title>
+  <link rel="stylesheet" href="/style.css?v=20260918">
+  <script src="/track.js?v=20260918"></script>
+  <script src="/sound.js?v=20260919"></script>
+  <script src="/goal.js?v=20261111"></script>
+  <script src="/goal-dock.js?v=20261121" defer></script>
+  <style>
+    .listen { max-width: 640px; margin: 0 auto; padding: 24px 20px 140px; }
+    .muted { color: var(--muted); }
+
+    /* ── Now playing ── */
+    .player { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+              padding: 18px 18px 16px; position: sticky; top: 72px; z-index: 5; }
+    .np-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; }
+    .np-title { font-size: 1.15rem; font-weight: 700; margin-top: 4px; min-height: 1.4em; }
+    .np-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; min-height: 1.2em; }
+    .bar { height: 5px; background: var(--bg); border-radius: 3px; margin: 14px 0 4px; cursor: pointer; overflow: hidden; }
+    .bar > div { height: 100%; width: 0; background: var(--accent); }
+    .times { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .transport { display: flex; justify-content: center; align-items: center; gap: 18px; margin: 10px 0 14px; }
+    .tbtn { background: none; border: 1px solid var(--border); color: var(--text); border-radius: 50%;
+            width: 46px; height: 46px; font-size: 1.05rem; cursor: pointer; }
+    .tbtn:hover { border-color: var(--border-hover); }
+    .tbtn.big { width: 66px; height: 66px; font-size: 1.5rem; background: var(--accent); border-color: var(--accent); }
+    .opts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 0.8rem; }
+    .opts .lab { color: var(--muted); }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip { background: var(--bg); border: 1px solid var(--border); color: var(--muted); border-radius: 999px;
+            padding: 4px 11px; font: inherit; font-size: 0.78rem; cursor: pointer; }
+    .chip.on { color: var(--text); border-color: var(--accent); background: rgba(204,64,64,.12); }
+
+    /* ── Playlist ── */
+    .list-head { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 10px; }
+    .list-head h2 { font-size: 0.95rem; flex: 1; }
+    .linkbtn { background: none; border: none; color: var(--muted); font: inherit; font-size: 0.78rem; cursor: pointer; text-decoration: underline; }
+    .item { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border: 1px solid var(--border);
+            border-radius: 10px; margin-bottom: 6px; background: var(--surface); cursor: pointer; }
+    .item.off { opacity: 0.45; }
+    .item.playing { border-color: var(--accent); }
+    .item input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+    .item .t { flex: 1; font-size: 0.88rem; }
+    .item .d { font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .item .go { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem; padding: 4px 6px; }
+    .item .go:hover { color: var(--text); }
+    .note { font-size: 0.74rem; color: var(--muted); margin-top: 14px; line-height: 1.55; }
+    /* On a phone the player is most of the screen — pinning it would hide the list. */
+    @media (max-width: 700px) { .player { position: static; } }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/drills.html">Drills</a>
+    <a class="nav-link" href="/listen.html">Listen</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="listen">
+  <div class="player">
+    <div class="np-label" id="np-label">Ready</div>
+    <div class="np-title" id="np-title">Pick passages below, then press play</div>
+    <div class="np-sub" id="np-sub"></div>
+    <div class="bar" id="bar"><div id="bar-fill"></div></div>
+    <div class="times"><span id="t-cur">0:00</span><span id="t-dur">0:00</span></div>
+    <div class="transport">
+      <button class="tbtn" id="b-prev" title="Previous">⏮</button>
+      <button class="tbtn" id="b-back" title="Back 10 seconds">↺</button>
+      <button class="tbtn big" id="b-play" title="Play / pause">▶</button>
+      <button class="tbtn" id="b-fwd" title="Forward 10 seconds">↻</button>
+      <button class="tbtn" id="b-next" title="Next">⏭</button>
+    </div>
+    <div class="opts">
+      <span class="lab">Speed</span><div class="chips" id="o-speed"></div>
+      <span class="lab">Each passage</span><div class="chips" id="o-repeat"></div>
+      <span class="lab">When the list ends</span><div class="chips" id="o-loop"></div>
+      <span class="lab">English intro</span><div class="chips" id="o-intro"></div>
+    </div>
+  </div>
+
+  <div class="list-head">
+    <h2>Playlist</h2>
+    <button class="linkbtn" id="sel-all">all</button>
+    <button class="linkbtn" id="sel-none">none</button>
+  </div>
+  <div id="list"></div>
+  <p class="note">Plays straight through with the screen off — use the lock-screen controls to pause or skip.
+    Each passage is announced in English first (turn that off above). Tap a title to jump to it.</p>
+</div>
+
+<audio id="player" preload="auto" playsinline></audio>
+
+<script>
+// ── State (settings + selection remembered per browser) ───────────────────
+const KEY = 'listen.v1';
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const S = Object.assign({ speed: 1, repeat: 1, loop: 'loop', intro: true, off: [] }, load());
+
+const player = document.getElementById('player');
+let passages = [];         // [{id, title}] oldest → newest
+let tracks = {};           // id → {url, plain_url, intro, title}
+let queue = [];            // ids selected, in order
+let pos = -1, rep = 0;     // index in queue, repetition of the current passage
+let started = false;
+
+const $ = id => document.getElementById(id);
+const fmt = t => !isFinite(t) ? '0:00' : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+// ── Options ───────────────────────────────────────────────────────────────
+function chips(el, options, key, after) {
+  el.innerHTML = options.map(([v, label]) =>
+    `<button class="chip${S[key] === v ? ' on' : ''}" data-v='${JSON.stringify(v)}'>${label}</button>`).join('');
+  el.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    S[key] = JSON.parse(b.dataset.v); save(); chips(el, options, key, after); after && after();
+  });
+}
+function applySpeed() {
+  player.defaultPlaybackRate = player.playbackRate = S.speed;
+  player.preservesPitch = true;
+}
+chips($('o-speed'), [[0.7, '0.7×'], [0.85, '0.85×'], [1, '1×'], [1.15, '1.15×'], [1.3, '1.3×']], 'speed', applySpeed);
+chips($('o-repeat'), [[1, 'once'], [2, '2×'], [3, '3×'], [5, '5×']], 'repeat');
+chips($('o-loop'), [['loop', 'start over'], ['stop', 'stop']], 'loop');
+chips($('o-intro'), [[true, 'on'], [false, 'off']], 'intro', () => {
+  // Swap the current passage's file right away (with or without its intro),
+  // keeping play/pause as it was.
+  if (!started || pos < 0) return;
+  const t = tracks[queue[pos]], wasPlaying = !player.paused;
+  if (!t) return;
+  player.src = S.intro ? t.url : t.plain_url;
+  applySpeed();
+  showNow();
+  if (wasPlaying) player.play().catch(() => {});
+});
+
+// ── Playlist ──────────────────────────────────────────────────────────────
+function renderList() {
+  const playingId = queue[pos];
+  $('list').innerHTML = passages.map(p => {
+    const on = !S.off.includes(p.id);
+    return `<div class="item${on ? '' : ' off'}${p.id === playingId && started ? ' playing' : ''}" data-id="${p.id}">
+      <input type="checkbox" ${on ? 'checked' : ''} aria-label="include">
+      <span class="t">${p.title}</span>
+      <button class="go" title="Play from here">▶</button>
+    </div>`;
+  }).join('');
+  $('list').querySelectorAll('.item').forEach(el => {
+    const id = el.dataset.id;
+    el.querySelector('input').onclick = e => { e.stopPropagation(); toggle(id); };
+    el.querySelector('.go').onclick = e => { e.stopPropagation(); playFrom(id); };
+    el.onclick = () => playFrom(id);
+  });
+}
+function toggle(id) {
+  S.off = S.off.includes(id) ? S.off.filter(x => x !== id) : [...S.off, id];
+  save(); rebuildQueue(); renderList();
+}
+function rebuildQueue() {
+  const cur = queue[pos];
+  queue = passages.filter(p => !S.off.includes(p.id)).map(p => p.id);
+  pos = cur ? queue.indexOf(cur) : -1;
+}
+$('sel-all').onclick = () => { S.off = []; save(); rebuildQueue(); renderList(); };
+$('sel-none').onclick = () => { S.off = passages.map(p => p.id); save(); rebuildQueue(); renderList(); };
+
+// ── Tracks: built server-side (intro + passage as one file), fetched ahead ──
+async function ensureTracks(ids) {
+  const need = ids.filter(id => !tracks[id]);
+  if (!need.length) return;
+  const r = await fetch('/api/listen/tracks?ids=' + need.join(','));
+  const d = await r.json();
+  d.tracks.forEach(t => { tracks[t.id] = t; });
+}
+
+// ── Playback ──────────────────────────────────────────────────────────────
+async function playIndex(i, repetition = 0) {
+  if (!queue.length) return;
+  pos = ((i % queue.length) + queue.length) % queue.length;
+  rep = repetition;
+  const id = queue[pos];
+  // Fetch this track plus the next two now, while the page is awake — a locked
+  // phone may not get to run a network request between tracks.
+  await ensureTracks([id, queue[(pos + 1) % queue.length], queue[(pos + 2) % queue.length]].filter(Boolean));
+  const t = tracks[id];
+  if (!t) { return playIndex(pos + 1); }
+  player.src = S.intro ? t.url : t.plain_url;
+  applySpeed();
+  if (!started) { started = true; Sound.play(player); } else { player.play().catch(() => {}); }
+  showNow();
+  renderList();
+}
+function playFrom(id) { rebuildQueue(); const i = queue.indexOf(id); if (i >= 0) playIndex(i); }
+
+player.addEventListener('ended', () => {
+  if (rep + 1 < S.repeat) return playIndex(pos, rep + 1);
+  if (pos + 1 < queue.length) return playIndex(pos + 1);
+  if (S.loop === 'loop') return playIndex(0);
+  $('np-label').textContent = 'Finished';
+  $('b-play').textContent = '▶';
+});
+
+function showNow() {
+  const t = tracks[queue[pos]];
+  if (!t) return;
+  $('np-label').textContent = `Playing ${pos + 1} of ${queue.length}` + (S.repeat > 1 ? ` · round ${rep + 1}/${S.repeat}` : '');
+  $('np-title').textContent = t.title;
+  $('np-sub').textContent = S.intro ? t.intro : '';
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title, artist: 'Yomie', album: 'Listening',
+    });
+  }
+}
+
+// ── Transport ─────────────────────────────────────────────────────────────
+function togglePlay() {
+  if (!started || pos < 0) { rebuildQueue(); return playIndex(Math.max(pos, 0)); }
+  if (player.paused) player.play().catch(() => {}); else player.pause();
+}
+const seek = s => { if (isFinite(player.duration)) player.currentTime = Math.max(0, Math.min(player.duration - 0.2, player.currentTime + s)); };
+$('b-play').onclick = togglePlay;
+$('b-prev').onclick = () => player.currentTime > 4 ? (player.currentTime = 0) : playIndex(pos - 1);
+$('b-next').onclick = () => playIndex(pos + 1);
+$('b-back').onclick = () => seek(-10);
+$('b-fwd').onclick = () => seek(10);
+$('bar').onclick = e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  if (isFinite(player.duration)) player.currentTime = ((e.clientX - r.left) / r.width) * player.duration;
+};
+player.addEventListener('play', () => { $('b-play').textContent = '⏸'; });
+player.addEventListener('pause', () => { $('b-play').textContent = '▶'; });
+player.addEventListener('timeupdate', () => {
+  $('bar-fill').style.width = (player.duration ? player.currentTime / player.duration * 100 : 0) + '%';
+  $('t-cur').textContent = fmt(player.currentTime);
+  $('t-dur').textContent = fmt(player.duration);
+  if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && isFinite(player.duration)) {
+    try { navigator.mediaSession.setPositionState({ duration: player.duration, playbackRate: player.playbackRate, position: player.currentTime }); } catch (e) {}
+  }
+});
+
+// Lock-screen / headphone controls.
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  const h = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) {} };
+  h('play', () => player.play());
+  h('pause', () => player.pause());
+  h('previoustrack', () => playIndex(pos - 1));
+  h('nexttrack', () => playIndex(pos + 1));
+  h('seekbackward', () => seek(-10));
+  h('seekforward', () => seek(10));
+}
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  if (e.key === 'ArrowRight') seek(10);
+  if (e.key === 'ArrowLeft') seek(-10);
+});
+
+// ── Boot ──────────────────────────────────────────────────────────────────
+fetch('/api/passages').then(r => r.json()).then(list => {
+  passages = (list || [])
+    .filter(p => p.audio_url)
+    .sort((a, b) => new Date(a.generated_at) - new Date(b.generated_at))
+    .map(p => ({ id: p.id, title: p.title || 'Passage' }));
+  rebuildQueue();
+  renderList();
+});
+</script>
+</body>
+</html>

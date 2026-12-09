@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drills — Yomie</title>
+  <link rel="stylesheet" href="/style.css?v=20260918">
+  <script src="/track.js?v=20260918"></script>
+  <script src="/sound.js?v=20260919"></script>
+  <script src="/goal.js?v=20261111"></script>
+  <script src="/goal-dock.js?v=20261121" defer></script>
+  <style>
+    .drills { max-width: 720px; margin: 0 auto; padding: 28px 20px 120px; }
+    .jp, .kana { font-family: var(--jp); }
+    .muted { color: var(--muted); }
+    .section-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em;
+                     color: var(--muted); font-weight: 600; margin: 28px 0 10px; }
+
+    /* ── Home ── */
+    .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+    .cat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+                padding: 18px; cursor: pointer; transition: border-color .15s, transform .15s; text-align: left;
+                color: inherit; font: inherit; }
+    .cat-card:hover { border-color: var(--border-hover); transform: translateY(-1px); }
+    .cat-icon { font-size: 2rem; line-height: 1; margin-bottom: 10px; }
+    .cat-name { font-weight: 700; font-size: 1.05rem; margin-bottom: 4px; }
+    .cat-blurb { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+
+    /* ── Category ── */
+    .back { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer;
+            padding: 0; margin-bottom: 16px; font-size: 0.85rem; }
+    .back:hover { color: var(--text); }
+    .cat-head { display: flex; gap: 14px; align-items: center; margin-bottom: 6px; }
+    .cat-head .cat-icon { margin: 0; font-size: 2.4rem; }
+    .cat-head h1 { font-size: 1.4rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+            border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 0.8rem; cursor: pointer; }
+    .chip:hover { color: var(--text); }
+    .chip.on { color: var(--text); border-color: var(--accent); background: rgba(204,64,64,.12); }
+    .chip .kana { font-size: 0.95em; }
+    .mode-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+    .mode-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+                 padding: 14px 16px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+    .mode-card:hover { border-color: var(--accent); }
+    .mode-title { font-weight: 600; margin-bottom: 3px; }
+    .mode-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+    .mode-best { font-size: 0.7rem; color: #5ab85a; margin-top: 8px; min-height: 1em; }
+
+    .learn-section { margin-bottom: 22px; }
+    .learn-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 2px; }
+    .learn-note { font-size: 0.76rem; color: var(--muted); margin-bottom: 8px; line-height: 1.5; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+    .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 8px 7px;
+            cursor: pointer; text-align: center; color: inherit; font: inherit; }
+    .tile:hover { border-color: var(--border-hover); }
+    .tile.odd { border-color: rgba(204,64,64,.55); }
+    .tile.playing { border-color: var(--text); }
+    .tile-top { font-size: 0.8rem; color: var(--muted); min-height: 1.3em; display: flex; justify-content: center; align-items: center; }
+    .tile-kana { font-family: var(--jp); font-size: 1rem; margin-top: 2px; overflow-wrap: anywhere; }
+    .tile.odd .tile-kana { color: #f08080; }
+    .tile-alt { font-family: var(--jp); font-size: 0.68rem; color: var(--muted); margin-top: 1px; }
+
+    /* ── Game ── */
+    .game-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .game-bar .back { margin: 0; font-size: 1.3rem; line-height: 1; }
+    .progress { flex: 1; height: 6px; background: var(--surface); border-radius: 3px; overflow: hidden; }
+    .progress > div { height: 100%; background: var(--accent); transition: width .25s; }
+    .streak { font-size: 0.8rem; color: var(--muted); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+    .streak.hot { color: #f0a030; }
+    .icon-btn { background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: 8px;
+                padding: 5px 9px; cursor: pointer; font: inherit; font-size: 0.8rem; }
+    .icon-btn:hover { color: var(--text); }
+
+    .prompt { min-height: 210px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+              gap: 8px; margin-bottom: 18px; text-align: center; }
+    .big-num { font-size: clamp(2.6rem, 11vw, 4.2rem); font-weight: 700; font-variant-numeric: tabular-nums;
+               letter-spacing: -0.01em; font-family: var(--jp); }
+    .big-num small { font-size: 0.45em; font-weight: 500; margin-left: 4px; color: var(--muted); }
+    .big-num.digital { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    .emoji-row { font-size: clamp(1.8rem, 7vw, 2.6rem); line-height: 1.25; max-width: 420px; letter-spacing: 2px; }
+    .scene { font-size: 2.2rem; line-height: 1; }
+    .scene.huge { font-size: 5.5rem; }
+    .caption { font-size: 0.78rem; color: var(--muted); }
+    .clock { width: 190px; height: 190px; stroke: var(--text); fill: var(--text); }
+    .clock .min-hand { stroke: var(--accent); }
+    .mini-clock .clock { width: 58px; height: 58px; }
+    .swatch { width: 170px; height: 120px; border-radius: 14px; border: 1px solid #3a3a3a; }
+    .swatch.mini { display: inline-block; width: 44px; height: 30px; border-radius: 7px; vertical-align: middle; }
+    .cal { width: 150px; border-radius: 12px; overflow: hidden; background: #f4f2ec; color: #1a1a1a;
+           box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+    .cal-top { background: var(--accent); color: #fff; font-weight: 700; padding: 6px; font-family: var(--jp); font-size: 1.1rem; }
+    .cal-day { font-size: 3.6rem; font-weight: 700; padding: 6px 0 10px; font-family: var(--jp); }
+    .cal-day small { font-size: 0.35em; margin-left: 2px; }
+    .rel { display: flex; gap: 6px; }
+    .rel span { width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface);
+                display: flex; align-items: center; justify-content: center; font-size: 0.8rem; color: var(--muted); }
+    .rel span.target { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .rel.small span { width: 16px; height: 16px; border-radius: 4px; font-size: 0.5rem; }
+
+    .hear-btn { width: 116px; height: 116px; border-radius: 50%; border: 2px solid var(--border); background: var(--surface);
+                font-size: 2.6rem; cursor: pointer; color: var(--text); transition: border-color .15s, transform .1s; }
+    .hear-btn:hover { border-color: var(--accent); }
+    .hear-btn:active { transform: scale(.96); }
+    .hear-row { display: flex; gap: 8px; }
+
+    .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .opt { background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px; color: var(--text);
+           min-height: 74px; padding: 10px; cursor: pointer; font: inherit; position: relative;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+           transition: border-color .12s, background .12s, transform .08s; }
+    .opt:hover:not(:disabled) { border-color: var(--border-hover); }
+    .opt:active:not(:disabled) { transform: scale(.98); }
+    .opt .kana { font-size: 1.3rem; }
+    .opt .opt-chip { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .opt .key { position: absolute; top: 5px; left: 8px; font-size: 0.62rem; color: var(--muted); }
+    .opt .reveal { font-family: var(--jp); font-size: 0.85rem; color: var(--muted); }
+    .opt.right { border-color: #5ab85a; background: rgba(90,184,90,.14); }
+    .opt.wrong { border-color: var(--accent); background: rgba(204,64,64,.14); }
+    .opt.done { cursor: pointer; }
+    .opt.dim { opacity: .55; }
+
+    .type-row { display: flex; gap: 8px; max-width: 420px; margin: 0 auto; }
+    .type-input { flex: 1; min-width: 0; background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px;
+                  color: var(--text); font-size: 1.6rem; padding: 12px 14px; text-align: center; font-variant-numeric: tabular-nums; }
+    .type-input:focus { outline: none; border-color: var(--accent); }
+    .type-input.right { border-color: #5ab85a; }
+    .type-input.wrong { border-color: var(--accent); }
+    .ampm-row { display: flex; gap: 8px; justify-content: center; margin-bottom: 10px; }
+    .type-preview { text-align: center; color: var(--muted); font-size: 0.85rem; min-height: 1.3em; margin-top: 6px; }
+    .btn-primary { background: var(--accent); border: none; color: #fff; border-radius: 12px; padding: 0 20px;
+                   font: inherit; font-weight: 600; cursor: pointer; }
+    .btn-primary:disabled { opacity: .45; cursor: default; }
+
+    .feedback { min-height: 92px; margin-top: 18px; text-align: center; }
+    .fb-answer { font-family: var(--jp); font-size: 1.5rem; }
+    .fb-answer.right { color: #5ab85a; }
+    .fb-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; font-family: var(--jp); }
+    .fb-next { margin-top: 12px; height: 42px; padding: 0 26px; }
+    .hint { text-align: center; font-size: 0.7rem; color: var(--muted); margin-top: 14px; }
+
+    /* ── Match ── */
+    .match-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (min-width: 560px) { .match-grid { grid-template-columns: repeat(4, 1fr); } }
+    .mtile { min-height: 84px; background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px;
+             color: var(--text); cursor: pointer; font: inherit; padding: 6px; display: flex; align-items: center;
+             justify-content: center; text-align: center; transition: border-color .12s, opacity .3s, transform .12s; }
+    .mtile .kana { font-size: 1.05rem; }
+    .mtile .opt-chip { font-size: 1.1rem; font-weight: 600; }
+    .mtile.sel { border-color: var(--text); transform: translateY(-2px); }
+    .mtile.bad { border-color: var(--accent); animation: shake .3s; }
+    .mtile.gone { border-color: #5ab85a; opacity: 0; pointer-events: none; }
+    @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+    /* ── Results ── */
+    .result { text-align: center; padding-top: 20px; }
+    .result-big { font-size: 3.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .result-sub { color: var(--muted); margin-top: 4px; }
+    .result-new { color: #f0a030; font-size: 0.85rem; margin-top: 8px; min-height: 1.2em; }
+    .plan-line { font-size: 0.78rem; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
+
+    /* ── 30-day plan ── */
+    .plan { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 14px 16px; margin-top: 22px; }
+    .plan-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .plan-head > div:first-child { flex: 1; min-width: 180px; }
+    .plan-title { font-weight: 700; }
+    .plan-sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .plan-go { height: 38px; font-size: 0.82rem; }
+    .plan-done { color: #5ab85a; font-weight: 600; }
+    .plan-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+    .plan-row { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--border);
+                border-radius: 9px; padding: 8px 10px; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+    .plan-row:hover { border-color: var(--border-hover); }
+    .plan-row.ok { border-color: rgba(90,184,90,.5); }
+    .plan-label { flex: 1; font-size: 0.82rem; }
+    .plan-best { font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .dots { display: flex; gap: 3px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+    .dot.on { background: #5ab85a; }
+    .plan-note { font-size: 0.72rem; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+    .result-actions { display: flex; gap: 10px; justify-content: center; margin: 24px 0; }
+    .result-actions button { height: 44px; padding: 0 22px; }
+    .missed { text-align: left; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Yomie</a>
+  <div class="spacer"></div>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Passages</a>
+    <a class="nav-link" href="/kanji.html">Kanji<br>Browser</a>
+    <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
+    <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
+    <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/drills.html">Drills</a>
+    <a class="nav-link" href="/listen.html">Listen</a>
+    <a class="nav-link" href="/stats.html">Stats</a>
+  </div>
+</nav>
+<script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
+
+<div class="drills" id="app"></div>
+
+<script src="/drills-data.js?v=20260918"></script>
+<script>
+const D = window.DrillData;
+const app = document.getElementById('app');
+const ROUND = 15;
+const MATCH_PAIRS = 6;
+
+// ── Small helpers ───────────────────────────────────────────
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function store(key, val) {
+  try { if (val === undefined) return JSON.parse(localStorage.getItem('drills.' + key)); localStorage.setItem('drills.' + key, JSON.stringify(val)); }
+  catch { return null; }
+}
+const catById = id => D.categories.find(c => c.id === id);
+// A mode may override gen/similar/traps; otherwise the category's are used.
+// Called as methods so a mode's `this` still works.
+const via = (cat, mode, name, ...args) => (mode[name] ? mode : cat)[name](...args);
+// How a reading is displayed — numbers/prices break long readings at each unit.
+const disp = (cat, kana) => cat && cat.display ? cat.display(kana) : kana;
+
+function settingsFor(cat) {
+  const saved = store('settings.' + cat.id) || {};
+  const def = (cat.subsets.find(s => s.default) || cat.subsets[0]).id;
+  return {
+    subset: cat.subsets.some(s => s.id === saved.subset) ? saved.subset : def,
+    counters: saved.counters || [],
+    ...Object.fromEntries((cat.toggles || []).map(t => [t.key, !!saved[t.key]])),
+  };
+}
+const bestKey = (cat, mode, o) => `best.${cat.id}.${mode.id}.${o.subset}${o.ampm ? '.ampm' : ''}`;
+
+// ── Sound ───────────────────────────────────────────────────
+// Readings only, always kana: /api/tts/word caches by the exact string, and a
+// kanji surface would let the TTS engine pick its own reading.
+// Sent in KATAKANA. In hiragana, は is ambiguous — "ha" inside a word, "wa" as the
+// topic particle — and a synthetic number string isn't a dictionary word, so the
+// engine had to guess where words split. It split にひゃくよんじゅう|は|ちえん and read
+// "yonjuu WA chi en" for 248円. Katakana ハ is only ever "ha", and the reading is
+// otherwise identical, so the audio still matches the kana on screen exactly.
+const toKatakana = s => s.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+const audioCache = new Map();
+function audioFor(kana) {
+  let a = audioCache.get(kana);
+  if (!a) {
+    a = new Audio('/api/tts/word?text=' + encodeURIComponent(toKatakana(kana)));
+    a.preload = 'auto';
+    audioCache.set(kana, a);
+  }
+  return a;
+}
+let slow = false;
+function say(kana, delay = 0) {
+  if (!kana) return;
+  const a = audioFor(kana);
+  const go = () => {
+    audioCache.forEach(x => { if (x !== a) x.pause(); });
+    a.currentTime = 0;
+    a.defaultPlaybackRate = a.playbackRate = slow ? 0.7 : 1;
+    Sound.play(a);
+  };
+  delay ? setTimeout(go, delay) : go();
+}
+const prefetch = kana => { if (kana) audioFor(kana).load(); };
+
+let sfx = store('sfx') !== false;
+let actx = null;
+function tone(freqs, type = 'sine', dur = 0.09, vol = 0.07) {
+  if (!sfx) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    let t = actx.currentTime;
+    for (const f of freqs) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(actx.destination);
+      o.start(t); o.stop(t + dur);
+      t += dur * 0.85;
+    }
+  } catch {}
+}
+const ding = () => tone([880, 1318]);
+const buzz = () => tone([160], 'square', 0.16, 0.04);
+const fanfare = () => tone([660, 880, 1046, 1318], 'triangle', 0.12, 0.06);
+
+// ── Routing: #  |  #category  |  #category/mode ─────────────
+let game = null;
+window.addEventListener('hashchange', route);
+function route() {
+  game = null;
+  const [catId, modeId] = location.hash.slice(1).split('/');
+  const cat = catById(catId);
+  if (!cat) return renderHome();
+  const mode = cat.modes.find(m => m.id === modeId);
+  if (!mode) return renderCategory(cat);
+  mode.kind === 'match' ? startMatch(cat, mode) : startRound(cat, mode);
+}
+
+// ── Home ────────────────────────────────────────────────────
+function renderHome() {
+  app.innerHTML = `
+    <h1 style="font-size:1.4rem;margin-bottom:6px">Drills</h1>
+    <p class="muted" style="font-size:.88rem;line-height:1.55">The bulk vocabulary scripts can't carry: numbers,
+      prices, counters, time, dates, colours. Every answer is spoken. Short rounds; anything you miss comes back
+      before the round ends.</p>
+    <div id="plan"></div>
+    <div class="section-label">Pick a set</div>
+    <div class="cat-grid">${D.categories.map(c => `
+      <button class="cat-card" onclick="location.hash='${c.id}'">
+        <div class="cat-icon">${c.icon}</div>
+        <div class="cat-name">${c.name}</div>
+        <div class="cat-blurb">${c.blurb}</div>
+      </button>`).join('')}
+    </div>`;
+  window.scrollTo(0, 0);
+  fetch('/api/drills/progress').then(r => r.ok ? r.json() : null).then(renderPlan).catch(() => {});
+}
+
+// ── 30-day plan ─────────────────────────────────────────────
+// The server owns the plan (targets, pass mark, days): /api/drills/progress.
+// A target is comfortable after a listening round at 13+/15 on two separate days.
+function renderPlan(p) {
+  const el = document.getElementById('plan');
+  if (!el || !p) return;
+  const next = [...p.targets].filter(t => !t.comfortable)
+    .sort((a, b) => a.pass_days - b.pass_days)[0];
+  const endStr = new Date(p.plan_end + 'T12:00:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+  const dots = t => Array.from({length: t.need_days}, (_, i) =>
+    `<span class="dot${i < t.pass_days ? ' on' : ''}"></span>`).join('');
+  // Recovery: no clock, no pace, no daily rounds — drills are optional while the
+  // review backlog comes back. Passes already earned still show.
+  const sub = p.paused
+    ? `Paused while you catch up on reviews — drills are optional. The 30 days restart when recovery ends.`
+    : `Day ${Math.min(p.plan_day, p.plan_days)} of ${p.plan_days}, ends ${endStr}
+            ${p.on_pace ? '' : '· <span style="color:#f0a030">behind pace</span>'}
+            · today ${p.rounds_today}/${p.daily_rounds} rounds`;
+  el.innerHTML = `
+    <div class="plan">
+      <div class="plan-head">
+        <div>
+          <div class="plan-title">${p.paused ? 'Drill plan' : '30-day plan'} · ${p.comfortable}/${p.targets_total} comfortable</div>
+          <div class="plan-sub">${sub}</div>
+        </div>
+        ${next ? `<button class="btn-primary plan-go" onclick="launchTarget('${next.category}','${next.subset}')">
+          Next: ${esc(next.label)} →</button>` : '<div class="plan-done">✓ All comfortable</div>'}
+      </div>
+      <div class="plan-rows">${p.targets.map(t => `
+        <button class="plan-row${t.comfortable ? ' ok' : ''}" onclick="launchTarget('${t.category}','${t.subset}')">
+          <span class="plan-label">${esc(t.label)}</span>
+          <span class="plan-best">${t.best != null ? `best ${t.best}/15` : 'not tried'}</span>
+          <span class="dots">${dots(t)}</span>
+        </button>`).join('')}</div>
+      <div class="plan-note">Each needs <b>${p.pass_score}+/15</b> in a listening round (Listen &amp; pick or
+        Listen &amp; type) on <b>2 different days</b>.${p.paused ? '' : ` Any round counts toward today's ${p.daily_rounds}.`}</div>
+    </div>`;
+}
+
+// Open a plan target: its range selected, straight into Listen & pick.
+function launchTarget(catId, subset) {
+  const cat = catById(catId);
+  store('settings.' + catId, { ...settingsFor(cat), subset });
+  location.hash = `${catId}/hear`;
+}
+
+// Every finished round is recorded server-side — the goal dock and the plan both
+// count from it. Returns the plan state, or null if the save failed.
+async function recordRound(g, score, total) {
+  try {
+    const r = await fetch('/api/drills/round', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({category: g.cat.id, mode: g.mode.id, subset: g.o.subset, score, total}),
+    });
+    if (window.GoalDock) GoalDock.refresh();
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
+// One line under the score saying what this round did for the plan.
+function planLine(g, score, p) {
+  if (!p) return '';
+  const t = p.targets.find(t => t.category === g.cat.id && t.subset === g.o.subset);
+  const listening = ['hear', 'hear-type'].includes(g.mode.id);
+  const today = `${Math.min(p.rounds_today, p.daily_rounds)}/${p.daily_rounds} rounds today`;
+  if (!t || !listening) return `${today} · practice round (plan targets are listening rounds)`;
+  if (t.comfortable) return `${today} · ✓ ${esc(t.label)} is comfortable`;
+  if (score >= p.pass_score) return `${today} · pass! ${esc(t.label)}: ${t.pass_days}/${t.need_days} days — pass again on another day`;
+  return `${today} · ${p.pass_score}+ counts toward ${esc(t.label)}`;
+}
+
+// ── Category ────────────────────────────────────────────────
+function renderCategory(cat) {
+  const o = settingsFor(cat);
+  const save = patch => { store('settings.' + cat.id, { ...o, ...patch }); renderCategory(cat); };
+  window._save = save;
+  const picker = cat.picker ? cat.picker.options() : null;
+  const onCounters = o.counters.length ? o.counters : (picker || []).map(p => p.id);
+
+  app.innerHTML = `
+    <button class="back" onclick="location.hash=''">← All drills</button>
+    <div class="cat-head"><div class="cat-icon">${cat.icon}</div><h1>${cat.name}</h1></div>
+    <p class="muted" style="font-size:.86rem;line-height:1.5">${cat.blurb}</p>
+
+    <div class="section-label">Range</div>
+    <div class="chips">
+      ${cat.subsets.map(s => `<button class="chip ${s.id === o.subset ? 'on' : ''}"
+          onclick='_save({subset:${JSON.stringify(s.id)}})'>${s.label}</button>`).join('')}
+      ${(cat.toggles || []).map(t => `<button class="chip ${o[t.key] ? 'on' : ''}"
+          onclick='_save({${t.key}:${!o[t.key]}})'>${o[t.key] ? '✓ ' : '+ '}<span class="kana">${t.label}</span></button>`).join('')}
+    </div>
+
+    ${picker ? `
+      <div class="section-label">${cat.picker.label} <span style="text-transform:none;letter-spacing:0">
+        · <a href="#" onclick="_save({counters:[]});return false" style="text-decoration:underline">all</a></span></div>
+      <div class="chips">${picker.map(p => {
+        const on = onCounters.includes(p.id);
+        const next = on ? onCounters.filter(x => x !== p.id) : [...onCounters, p.id];
+        return `<button class="chip ${on ? 'on' : ''}" onclick='_save({counters:${JSON.stringify(next.length ? next : [p.id])}})'>
+                  <span class="kana">${p.label}</span></button>`;
+      }).join('')}</div>` : ''}
+
+    <div class="section-label">Play</div>
+    <div class="mode-grid">${cat.modes.map(m => {
+      const best = store(bestKey(cat, m, o));
+      const bestText = !best ? '' : m.kind === 'match'
+        ? `Best: ${(best.ms / 1000).toFixed(1)}s, ${best.misses} miss${best.misses === 1 ? '' : 'es'}`
+        : `Best: ${best.score}/${ROUND}`;
+      return `<button class="mode-card" onclick="location.hash='${cat.id}/${m.id}'">
+        <div class="mode-title">${m.title}</div><div class="mode-desc">${m.desc}</div>
+        <div class="mode-best">${bestText}</div></button>`;
+    }).join('')}</div>
+
+    <div class="section-label">Reference · tap to hear</div>
+    ${cat.learn().map(sec => `
+      <div class="learn-section">
+        <div class="learn-title">${sec.title}</div>
+        ${sec.note ? `<div class="learn-note">${sec.note}</div>` : ''}
+        <div class="tiles">${sec.tiles.map(t => `
+          <button class="tile ${t.odd ? 'odd' : ''}" data-say="${esc(t.kana)}">
+            <div class="tile-top">${t.top}</div>
+            <div class="tile-kana">${disp(cat, t.kana)}</div>
+            ${t.alt ? `<div class="tile-alt">${t.alt}</div>` : ''}
+          </button>`).join('')}</div>
+      </div>`).join('')}`;
+
+  app.querySelectorAll('.tile').forEach(el => el.addEventListener('click', () => {
+    app.querySelectorAll('.tile.playing').forEach(x => x.classList.remove('playing'));
+    el.classList.add('playing');
+    say(el.dataset.say);
+  }));
+}
+
+// ── Question rounds: see / hear / type ──────────────────────
+function startRound(cat, mode) {
+  const o = settingsFor(cat);
+  const queue = [], seen = new Set();
+  for (let tries = 0; queue.length < ROUND && tries < 400; tries++) {
+    const it = via(cat, mode, 'gen', o);
+    // Avoid repeats within a round unless the pool is too small to fill it.
+    if (seen.has(it.id) && tries < 200) continue;
+    if (queue.length && queue[queue.length - 1].id === it.id) continue;
+    seen.add(it.id);
+    queue.push(it);
+  }
+  game = { cat, mode, o, queue, pos: 0, firstTry: 0, answered: 0, streak: 0, bestStreak: 0,
+           missed: [], item: null, locked: false, choices: [] };
+  nextQuestion();
+}
+
+function buildChoices(g, item) {
+  const accept = new Set(item.accept);
+  const clashes = c => accept.has(c.kana) || (c.accept || []).includes(item.kana);
+  const out = [];
+  const add = c => {
+    if (!c || !c.kana || out.length >= 3 || clashes(c)) return;
+    const byChip = g.mode.kind === 'hear' || g.mode.kind === 'kanji';
+    if (out.some(x => x.kana === c.kana || (byChip && x.chip === c.chip))) return;
+    if (byChip && c.chip === item.chip) return;
+    out.push(c);
+  };
+  // Traps (the wrong sound change) are reading-only, so they fit "see" mode only.
+  if (g.mode.kind === 'see') {
+    shuffle((via(g.cat, g.mode, 'traps', item, g.o) || []).filter(Boolean)).slice(0, 2)
+      .forEach(k => add({ kana: k, trap: true }));
+  }
+  shuffle(via(g.cat, g.mode, 'similar', item, g.o) || []).forEach(add);
+  for (let i = 0; out.length < 3 && i < 80; i++) add(via(g.cat, g.mode, 'gen', g.o));
+  return shuffle([...out, item]);
+}
+
+function nextQuestion() {
+  const g = game;
+  if (!g) return;
+  if (g.pos >= g.queue.length) return showResults();
+  const item = g.item = g.queue[g.pos];
+  g.locked = false;
+  const kind = g.mode.kind;
+  const heard = kind === 'hear' || kind === 'type';   // prompt is audio, not something to read
+  const spoken = item.say || item.kana;
+  prefetch(spoken);
+  const upcoming = g.queue[g.pos + 1];
+  if (upcoming) prefetch(upcoming.say || upcoming.kana);
+
+  const promptHtml = kind === 'see'
+    ? item.big
+    : kind === 'kanji'
+    ? `<div class="big-num">${item.kanji}</div>`
+    : `<div class="hear-row">
+         <button class="hear-btn" onclick="replay()" title="Play again (space)">🔊</button>
+       </div>
+       <button class="icon-btn" onclick="toggleSlow()" id="slow-btn">${slow ? '✓ Slow' : 'Slow'}</button>`;
+
+  let answerHtml;
+  if (kind === 'type') {
+    answerHtml = `
+      ${g.cat.id === 'time' && g.o.ampm ? `<div class="ampm-row">
+         <button class="chip" data-ampm="am" onclick="pickAmpm('am')"><span class="kana">ごぜん</span> AM</button>
+         <button class="chip" data-ampm="pm" onclick="pickAmpm('pm')"><span class="kana">ごご</span> PM</button></div>` : ''}
+      <form class="type-row" onsubmit="submitTyped();return false">
+        <input class="type-input" id="type-input" inputmode="numeric" autocomplete="off" placeholder="${g.cat.id === 'time' ? '4:25' : g.cat.id === 'prices' ? '¥' : '123'}">
+        <button class="btn-primary" type="submit">Check</button>
+      </form>
+      <div class="type-preview" id="type-preview"></div>`;
+  } else {
+    g.choices = buildChoices(g, item);
+    answerHtml = `<div class="options">${g.choices.map((c, i) => `
+      <button class="opt" data-i="${i}" onclick="choose(${i})">
+        <span class="key">${i + 1}</span>
+        ${kind === 'see' ? `<span class="kana">${c.label || disp(g.cat, c.kana)}</span>` : `<span class="opt-chip">${c.chip}</span>`}
+        <span class="reveal"></span>
+      </button>`).join('')}</div>`;
+  }
+
+  const done = g.pos, total = g.queue.length;
+  app.innerHTML = `
+    <div class="game-bar">
+      <button class="back" onclick="location.hash='${g.cat.id}'" title="Quit">×</button>
+      <div class="progress"><div style="width:${(done / total) * 100}%"></div></div>
+      <div class="streak ${g.streak >= 5 ? 'hot' : ''}">${g.streak >= 2 ? '🔥' + g.streak : `${done + 1}/${total}`}</div>
+      <button class="icon-btn" onclick="toggleSfx()" title="Sound effects">${sfx ? '🔔' : '🔕'}</button>
+    </div>
+    <div class="prompt">${promptHtml}</div>
+    ${answerHtml}
+    <div class="feedback" id="feedback"></div>
+    <div class="hint">${kind === 'type' ? 'Enter to check' : '1–4 to answer'}${heard ? ' · space to replay' : ''} · Enter for next</div>`;
+
+  if (heard) say(spoken, 150);
+  if (kind === 'type') {
+    const input = document.getElementById('type-input');
+    input.focus();
+    input.addEventListener('input', () => {
+      const d = input.value.replace(/\D/g, '');
+      let p = '';
+      if (d && g.cat.id === 'time') p = d.length <= 2 ? `${+d}:00` : `${+d.slice(0, -2)}:${d.slice(-2)}`;
+      else if (d) p = (g.cat.id === 'prices' ? '¥' : '') + (+d).toLocaleString('en-US');
+      document.getElementById('type-preview').textContent = p;
+    });
+  }
+}
+
+function replay() { if (game && game.item) say(game.item.say || game.item.kana); }
+function toggleSlow() {
+  slow = !slow;
+  const b = document.getElementById('slow-btn');
+  if (b) b.textContent = slow ? '✓ Slow' : 'Slow';
+  replay();
+}
+function toggleSfx() { sfx = !sfx; store('sfx', sfx); const b = document.querySelector('.game-bar .icon-btn'); if (b) b.textContent = sfx ? '🔔' : '🔕'; }
+
+function pickAmpm(v) {
+  game.ampm = v;
+  document.querySelectorAll('[data-ampm]').forEach(b => b.classList.toggle('on', b.dataset.ampm === v));
+  document.getElementById('type-input').focus();
+}
+
+function choose(i) {
+  const g = game;
+  if (!g) return;
+  const c = g.choices[i];
+  if (g.locked) { say(c.say || c.kana); return; }   // after answering, any option can be heard
+  const right = g.item.accept.includes(c.kana);
+  document.querySelectorAll('.opt').forEach((el, j) => {
+    const cj = g.choices[j];
+    el.classList.add('done');
+    if (g.item.accept.includes(cj.kana)) el.classList.add('right');
+    else if (j === i) el.classList.add('wrong');
+    else el.classList.add('dim');
+    // Reveal what every option says, so a wrong pick shows the difference.
+    el.querySelector('.reveal').textContent = g.mode.kind === 'see' ? '' : disp(g.cat, cj.kana);
+  });
+  settle(right);
+}
+
+function submitTyped() {
+  const g = game;
+  if (!g) return;
+  if (g.locked) return advance();
+  const input = document.getElementById('type-input');
+  if (!input.value.replace(/\D/g, '')) return;
+  if (g.o.ampm && g.cat.id === 'time' && !g.ampm) {
+    document.querySelector('.ampm-row').animate([{ transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], 250);
+    return;
+  }
+  const right = g.item.check(input.value, g.ampm);
+  input.classList.add(right ? 'right' : 'wrong');
+  input.disabled = true;
+  settle(right);
+}
+
+function settle(right) {
+  const g = game, item = g.item;
+  g.locked = true;
+  g.answered++;
+  const firstAttempt = !item.retry;
+  if (right) {
+    if (firstAttempt) g.firstTry++;
+    g.streak++;
+    g.bestStreak = Math.max(g.bestStreak, g.streak);
+    ding();
+  } else {
+    g.streak = 0;
+    buzz();
+    if (!g.missed.some(m => m.id === item.id)) g.missed.push(item);
+    // Bring a missed item back a few questions later, once.
+    if (firstAttempt && g.queue.length < ROUND * 2) {
+      const at = Math.min(g.queue.length, g.pos + 3 + Math.floor(Math.random() * 2));
+      g.queue.splice(at, 0, { ...item, retry: true });
+    }
+  }
+  say(item.say || item.kana, 180);
+
+  const fb = document.getElementById('feedback');
+  // Numbers show every written form at once — digits · kanji · reading — so each
+  // round connects 380, 三百八十 and さんびゃくはちじゅう.
+  const answerLine = item.answer
+    ? [esc(item.answer), item.kanjiShown, disp(g.cat, item.kana)].filter(Boolean).join(' · ')
+    : (item.label || disp(g.cat, item.kana));
+  const sub = [g.mode.kind === 'hear' && !right && !item.answer ? disp(g.cat, item.kana) : '', item.note]
+    .filter(Boolean).join(' · ');
+  fb.innerHTML = `
+    <div class="fb-answer ${right ? 'right' : ''}">${right ? '✓ ' : ''}${answerLine}</div>
+    ${sub ? `<div class="fb-sub">${sub}</div>` : ''}
+    <button class="btn-primary fb-next" onclick="advance()">${g.pos + 1 >= g.queue.length ? 'Finish' : 'Next'} →</button>`;
+  // Never auto-advance: the reveal (digits · kanji · reading, the note) is part of the
+  // lesson, so every answer waits for Next / Enter.
+}
+
+function advance() {
+  const g = game;
+  if (!g || !g.locked) return;
+  g.pos++;
+  g.ampm = null;
+  nextQuestion();
+}
+
+function showResults() {
+  const g = game;
+  const score = g.firstTry;
+  const key = bestKey(g.cat, g.mode, g.o);
+  const prev = store(key);
+  const isBest = !prev || score > prev.score;
+  if (isBest) store(key, { score, at: Date.now() });
+  if (score >= ROUND - 1) fanfare();
+  recordRound(g, score, ROUND).then(p => {
+    const el = document.getElementById('plan-line');
+    if (el) el.innerHTML = planLine(g, score, p);
+  });
+  app.innerHTML = `
+    <div class="result">
+      <div class="muted" style="font-size:.8rem">${g.cat.icon} ${g.cat.name} · ${g.mode.title}</div>
+      <div class="result-big">${score}<span class="muted" style="font-size:.5em">/${ROUND}</span></div>
+      <div class="result-sub">first try · best streak ${g.bestStreak}</div>
+      <div class="result-new">${isBest && prev ? '★ New best' : ''}</div>
+      <div class="plan-line" id="plan-line"></div>
+      <div class="result-actions">
+        <button class="btn-primary" onclick="route()">Again</button>
+        <button class="icon-btn" onclick="location.hash='${g.cat.id}'">Done</button>
+      </div>
+      ${g.missed.length ? `
+        <div class="missed">
+          <div class="section-label">Missed · tap to hear</div>
+          <div class="tiles">${g.missed.map(m => `
+            <button class="tile odd" data-say="${esc(m.say || m.kana)}">
+              <div class="tile-top">${m.chip}</div><div class="tile-kana">${disp(g.cat, m.kana)}</div>
+            </button>`).join('')}</div>
+        </div>` : ''}
+    </div>`;
+  app.querySelectorAll('.tile').forEach(el => el.addEventListener('click', () => say(el.dataset.say)));
+  game = null;
+}
+
+// ── Match ───────────────────────────────────────────────────
+function startMatch(cat, mode) {
+  const o = settingsFor(cat);
+  const items = [];
+  for (let i = 0; items.length < MATCH_PAIRS && i < 500; i++) {
+    const it = cat.gen(o);
+    // No two pairs may share a reading or a picture, or a tile would have two valid partners.
+    if (items.some(x => x.chip === it.chip || x.kana === it.kana || x.accept.includes(it.kana) || it.accept.includes(x.kana))) continue;
+    items.push(it);
+  }
+  const tiles = shuffle(items.flatMap((it, i) => [{ pair: i, side: 'pic', it }, { pair: i, side: 'kana', it }]));
+  game = { cat, mode, o, tiles, sel: null, total: items.length, left: items.length, misses: 0, start: Date.now(), match: true };
+  app.innerHTML = `
+    <div class="game-bar">
+      <button class="back" onclick="location.hash='${cat.id}'" title="Quit">×</button>
+      <div class="progress"><div id="match-progress" style="width:0%"></div></div>
+      <div class="streak" id="match-timer">0.0s</div>
+      <button class="icon-btn" onclick="toggleSfx()" title="Sound effects">${sfx ? '🔔' : '🔕'}</button>
+    </div>
+    <p class="muted" style="text-align:center;font-size:.8rem;margin-bottom:14px">Tap a picture and its reading. Readings speak when tapped.</p>
+    <div class="match-grid">${tiles.map((t, i) => `
+      <button class="mtile" data-i="${i}" onclick="tapTile(${i})">
+        ${t.side === 'pic' ? `<span class="opt-chip">${t.it.chip}</span>` : `<span class="kana">${disp(cat, t.it.kana)}</span>`}
+      </button>`).join('')}</div>`;
+  items.forEach(it => prefetch(it.kana));
+  const g = game;
+  g.timer = setInterval(() => {
+    if (game !== g) return clearInterval(g.timer);
+    const el = document.getElementById('match-timer');
+    if (el) el.textContent = ((Date.now() - g.start) / 1000).toFixed(1) + 's';
+  }, 100);
+}
+
+function tapTile(i) {
+  const g = game;
+  if (!g || !g.match) return;
+  const t = g.tiles[i], el = document.querySelector(`.mtile[data-i="${i}"]`);
+  if (t.side === 'kana') say(t.it.kana);
+  if (g.sel === null) { g.sel = i; el.classList.add('sel'); return; }
+  if (g.sel === i) { g.sel = null; el.classList.remove('sel'); return; }
+  const s = g.tiles[g.sel], sEl = document.querySelector(`.mtile[data-i="${g.sel}"]`);
+  if (s.side === t.side) {                     // same side: just move the selection
+    sEl.classList.remove('sel'); el.classList.add('sel'); g.sel = i; return;
+  }
+  g.sel = null;
+  if (s.pair === t.pair) {
+    ding();
+    if (t.side === 'pic') say(t.it.kana);
+    [el, sEl].forEach(x => { x.classList.remove('sel'); x.classList.add('gone'); });
+    g.left--;
+    document.getElementById('match-progress').style.width = `${((g.total - g.left) / g.total) * 100}%`;
+    if (!g.left) setTimeout(() => finishMatch(g), 450);
+  } else {
+    buzz();
+    g.misses++;
+    [el, sEl].forEach(x => { x.classList.remove('sel'); x.classList.add('bad'); setTimeout(() => x.classList.remove('bad'), 350); });
+  }
+}
+
+function finishMatch(g) {
+  clearInterval(g.timer);
+  if (game !== g) return;
+  const ms = Date.now() - g.start;
+  const key = bestKey(g.cat, g.mode, g.o);
+  const prev = store(key);
+  const isBest = !prev || g.misses < prev.misses || (g.misses === prev.misses && ms < prev.ms);
+  if (isBest) store(key, { ms, misses: g.misses, at: Date.now() });
+  if (!g.misses) fanfare();
+  recordRound(g, null, null).then(p => {
+    const el = document.getElementById('plan-line');
+    if (el) el.innerHTML = planLine(g, 0, p);
+  });
+  app.innerHTML = `
+    <div class="result">
+      <div class="muted" style="font-size:.8rem">${g.cat.icon} ${g.cat.name} · Match</div>
+      <div class="result-big">${(ms / 1000).toFixed(1)}<span class="muted" style="font-size:.5em">s</span></div>
+      <div class="result-sub">${g.misses} miss${g.misses === 1 ? '' : 'es'}</div>
+      <div class="result-new">${isBest && prev ? '★ New best' : ''}</div>
+      <div class="plan-line" id="plan-line"></div>
+      <div class="result-actions">
+        <button class="btn-primary" onclick="route()">Again</button>
+        <button class="icon-btn" onclick="location.hash='${g.cat.id}'">Done</button>
+      </div>
+    </div>`;
+  game = null;
+}
+
+// ── Keyboard ────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  const g = game;
+  if (!g || g.match || e.metaKey || e.ctrlKey || e.altKey) return;
+  const typing = e.target.tagName === 'INPUT';
+  if (e.key === 'Enter' && g.locked) { e.preventDefault(); advance(); return; }
+  if (typing) return;
+  if (/^[1-4]$/.test(e.key) && g.choices.length && g.mode.kind !== 'type') { e.preventDefault(); choose(+e.key - 1); }
+  else if (e.key === ' ' && (g.mode.kind === 'hear' || g.mode.kind === 'type')) { e.preventDefault(); replay(); }
+  else if (e.key === ' ' && g.locked) { e.preventDefault(); replay(); }
+});
+
+// Kanji show only once the known set is in; until then everything is kana.
+fetch('/api/kanji').then(r => r.json()).then(map => D.setKnown(new Set(Object.keys(map))))
+  .catch(() => {}).finally(route);
+</script>
+</body>
+</html>

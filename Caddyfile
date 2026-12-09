@@ -1,4 +1,28 @@
 {$DOMAIN} {
+    # Compress JSON/HTML/CSS/JS. The review queue and kanji/vocab browsers ship
+    # ~1 MB of JSON each; uncompressed, they stalled on mobile long enough that
+    # navigating away aborted the fetch. text/plain is deliberately excluded —
+    # that's the streaming generation endpoints, which must not be buffered.
+    encode {
+        zstd
+        gzip
+        match {
+            header Content-Type application/json*
+            header Content-Type text/html*
+            header Content-Type text/css*
+            header Content-Type text/javascript*
+            header Content-Type application/javascript*
+        }
+    }
+
+    # App code must revalidate on every load. Without a Cache-Control header the
+    # browser guessed its own freshness (≈10% of the file's age), so after a deploy
+    # it kept running a days-old goal.js / style.css against a new page — the kanji
+    # goal read "34 / undefined". no-cache still uses the ETag: unchanged files
+    # cost a 304, not a download. Audio is versioned with ?v= and keeps caching.
+    @app_code path / *.html *.js *.css
+    header @app_code Cache-Control "no-cache"
+
     reverse_proxy app:8000 {
         # Flush every chunk immediately so streaming responses (Opus story generation,
         # passage annotation) reach the browser without Caddy buffering them.

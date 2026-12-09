@@ -23,3 +23,11 @@ static/audio/
 
 # Local notes / pdfs
 rtk.pdf
+
+# Show subtitle files — copyrighted; their content is imported into the DB
+subs/
+Yuru Camp*/
+*.srt
+
+# DB dumps
+backups/

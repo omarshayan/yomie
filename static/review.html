@@ -4,8 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
   <title>Review — Yomie</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/track.js"></script>
+  <link rel="stylesheet" href="/style.css?v=20260918">
+  <script src="/track.js?v=20260918"></script>
+  <script src="/sound.js?v=20260919"></script>
+  <script src="/goal.js?v=20261111"></script>
+  <script src="/kanji-card.js?v=20261114"></script>
+  <script src="/goal-dock.js?v=20261121" defer></script>
   <style>
     @font-face {
       font-family: 'StrokeOrder';
@@ -129,7 +133,7 @@
     /* Vocab front */
     .card-front-char {
       font-family: var(--jp);
-      font-size: 5rem;
+      font-size: calc(5rem * var(--jp-scale, 1.2));
       line-height: 1.1;
       margin-bottom: 12px;
     }
@@ -137,7 +141,7 @@
     /* Stroke order glyph */
     .stroke-order-char {
       font-family: 'StrokeOrder', var(--jp);
-      font-size: 5rem;
+      font-size: calc(5rem * var(--jp-scale, 1.2));
       line-height: 1;
     }
     .kanji-back-chars {
@@ -188,10 +192,26 @@
       text-align: center;
       width: 100%;
     }
+    table.md-table {
+      border-collapse: collapse;
+      margin: 8px 0;
+      font-size: 0.85rem;
+      width: 100%;
+    }
+    table.md-table th, table.md-table td {
+      border: 1px solid var(--border, #444);
+      padding: 4px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.md-table th {
+      background: var(--bg-soft, #222);
+      font-weight: 600;
+    }
 
     .back-reading {
       font-family: var(--jp);
-      font-size: 1.3rem;
+      font-size: calc(1.3rem * var(--jp-scale, 1.2));
       color: var(--muted);
       margin-bottom: 16px;
       text-align: center;
@@ -208,7 +228,7 @@
     }
 
     .back-story {
-      font-size: 0.88rem;
+      font-size: 1rem;
       line-height: 1.7;
       color: var(--text);
       background: var(--bg);
@@ -226,6 +246,23 @@
       width: 100%;
     }
 
+    .back-prims {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      width: 100%;
+      margin: 2px 0 8px;
+    }
+    .back-prim-chip {
+      padding: 3px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 0.82rem;
+      color: var(--text);
+    }
+
     .back-kanji-tags {
       display: flex;
       flex-wrap: wrap;
@@ -236,15 +273,27 @@
 
     /* Vocab back */
     .back-definition {
-      font-size: 0.95rem;
+      font-size: 1.1rem;
       line-height: 1.7;
       color: var(--text);
       width: 100%;
     }
 
+    .back-grammar {
+      font-size: 0.92rem;
+      line-height: 1.75;
+      color: var(--text);
+      background: var(--bg);
+      border-radius: 8px;
+      border-left: 3px solid var(--accent);
+      padding: 10px 14px;
+      width: 100%;
+      white-space: pre-wrap;
+    }
+
     .back-sentence {
       font-family: var(--jp);
-      font-size: 1.2rem;
+      font-size: calc(1.2rem * var(--jp-sentence-scale, 1.7));
       line-height: 1.8;
       color: var(--text);
       padding: 10px 14px;
@@ -252,6 +301,11 @@
       border-radius: 8px;
       width: 100%;
     }
+    /* Furigana in the context sentence is hidden by default — reveal via the
+       あ toggle in the Sentence label row (toggles .show-furi on .flip-back). */
+    .back-sentence rt { display: none; }
+    .flip-back.show-furi .back-sentence rt { display: revert; }
+    .furi-toggle.on { background: var(--accent); color: #fff; }
 
     /* ── Rating buttons ─────────────────────────── */
 
@@ -308,6 +362,7 @@
       justify-content: flex-end;
     }
     .btn-bury { font-size: 0.78rem; color: var(--muted); }
+    .btn-bury:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-undo { font-size: 0.78rem; }
 
     .back-breakdown {
@@ -324,6 +379,19 @@
     }
     .done-screen h2 { font-size: 1.4rem; margin-bottom: 8px; }
     .done-screen p  { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+    .done-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .recovery-box { max-width: 420px; margin: 28px auto 0; padding: 14px 16px; text-align: left;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      font-size: 0.82rem; color: var(--muted); line-height: 1.5; }
+    .recovery-box strong, .lookup-box strong { color: var(--text); }
+    .lookup-box { max-width: 420px; margin: 20px auto 0; font-size: 0.85rem; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .share-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+    .share-row button { background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; width: 24px; height: 24px; cursor: pointer; font: inherit; line-height: 1; }
+    .share-row .share-val { min-width: 24px; text-align: center; color: var(--text); font-weight: 600;
+      font-variant-numeric: tabular-nums; }
+    .share-note { font-size: 0.72rem; margin-top: 6px; }
 
     .back-sentence .word-highlight,
     .back-sentence ruby.word-highlight {
@@ -379,7 +447,7 @@
     }
     .bd-sentence {
       font-family: var(--jp);
-      font-size: 1.3rem;
+      font-size: calc(1.3rem * var(--jp-scale, 1.2));
       line-height: 1.8;
       padding: 12px 14px;
       background: var(--bg);
@@ -465,6 +533,8 @@
     <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
     <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
     <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/drills.html">Drills</a>
+    <a class="nav-link" href="/listen.html">Listen</a>
     <a class="nav-link" href="/stats.html">Stats</a>
   </div>
 </nav>
@@ -584,7 +654,7 @@ function renderCard(card) {
 
   const frontHtml = isKanji
     ? `<div class="card-front-keyword">${esc(keyword)}</div>`
-    : `<div class="card-front-char" style="font-family:var(--jp);font-size:2.6rem;width:100%;text-align:center">${card.item_key}</div>`;
+    : `<div class="card-front-char" style="font-family:var(--jp);font-size:clamp(2.8rem, 13vw, 4.8rem);line-height:1.15;width:100%;text-align:center">${card.item_key}</div>`;
 
   area.innerHTML = `
     <div class="flip-card-wrap" onclick="flipCard()">
@@ -611,7 +681,9 @@ function renderCard(card) {
       </button>
     </div>
     <div class="card-actions-row" id="card-actions">
-      <button class="btn btn-bury" onclick="buryCard()">Bury (tomorrow)</button>
+      ${card.card_data && card.card_data.buried_on
+        ? `<button class="btn btn-bury" disabled title="Buried on ${esc(card.card_data.buried_on)} — review it before burying again">Buried once already</button>`
+        : `<button class="btn btn-bury" onclick="buryCard()">Bury (tomorrow)</button>`}
       <button class="btn btn-undo" id="btn-undo" onclick="undoLast()">↩ Undo last</button>
     </div>
   `;
@@ -619,6 +691,7 @@ function renderCard(card) {
 
 function renderKanjiBack(card) {
   const story = card.story || card.rtk_story || '';
+  const prims = card.user_primitives || [];
   const char = card.item_key;
   const altChar = card.alternative_kanji || '';
   const strokeCount = card.stroke_count || '';
@@ -627,18 +700,23 @@ function renderKanjiBack(card) {
   const charPair = (c) => `
     <div class="kanji-back-chars">
       <div style="text-align:center">
-        <div style="font-family:var(--jp);font-size:5rem;line-height:1">${c}</div>
+        <div style="font-family:var(--jp);font-size:calc(5rem * var(--jp-scale, 1.2));line-height:1">${c}</div>
         <div class="kanji-back-char-label">write</div>
       </div>
       <div style="text-align:center">
-        <div style="font-family:'StrokeOrder';font-size:5rem;line-height:1">${c}</div>
+        <div style="font-family:'StrokeOrder';font-size:calc(5rem * var(--jp-scale, 1.2));line-height:1">${c}</div>
         <div class="kanji-back-char-label">strokes</div>
       </div>
     </div>`;
 
+  const primsHtml = prims.length
+    ? `<div class="back-prims">${prims.map(p => `<span class="back-prim-chip">${esc(p)}</span>`).join('')}</div>`
+    : '';
+
   return `
     ${charPair(char)}
     ${altChar ? `<div class="kanji-back-char-label" style="margin:-4px 0 2px">alt: ${altChar}</div>${charPair(altChar)}` : ''}
+    ${primsHtml}
     <div class="kanji-back-meta">
       ${heisig ? `#${heisig}` : ''}${heisig && strokeCount ? ' · ' : ''}${strokeCount ? `${strokeCount} strokes` : ''}
     </div>
@@ -646,9 +724,38 @@ function renderKanjiBack(card) {
   `;
 }
 
+function _mdParseRow(line) {
+  return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(s => s.trim());
+}
+function _mdProcessTables(text) {
+  const lines = text.split('\n');
+  const out = [];
+  const PIPE_ROW = /^\s*\|.*\|\s*$/;
+  const SEP_ROW  = /^\s*\|[\s\-:|]+\|\s*$/;
+  let i = 0;
+  while (i < lines.length) {
+    if (PIPE_ROW.test(lines[i]) && i + 1 < lines.length && SEP_ROW.test(lines[i + 1])) {
+      const header = _mdParseRow(lines[i]);
+      i += 2;
+      const body = [];
+      while (i < lines.length && PIPE_ROW.test(lines[i]) && !SEP_ROW.test(lines[i])) {
+        body.push(_mdParseRow(lines[i]));
+        i++;
+      }
+      const ths = header.map(c => `<th>${c}</th>`).join('');
+      const trs = body.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+      out.push(`<table class="md-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`);
+    } else {
+      out.push(lines[i]);
+      i++;
+    }
+  }
+  return out.join('\n');
+}
 function renderMarkdown(text) {
-  return text
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  let t = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  t = _mdProcessTables(t);
+  return t
     .replace(/^#{1,3} (.+)$/gm,'<h4>$1</h4>')
     .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
     .replace(/\*(.+?)\*/g,'<em>$1</em>')
@@ -667,62 +774,178 @@ function highlightSurface(html, surface) {
   return html.replace(new RegExp(`(${re})`), `<span class="word-highlight">$1</span>`);
 }
 
-function renderPitch(accent) {
-  if (accent === null || accent === undefined) return '';
-  const labels = ['flat', 'drops after 1st', 'drops after 2nd', 'drops after 3rd', 'drops after 4th'];
-  const label = labels[accent] || `drops after ${accent}th`;
-  const num = accent === 0 ? '⓪' : String(accent);
-  return `${num} — ${label}`;
+function getMoras(reading) {
+  const smalls = /[ぁぃぅぇぉゃゅょァィゥェォャュョ]/;
+  const moras = [];
+  for (let i = 0; i < reading.length; i++) {
+    if (i + 1 < reading.length && smalls.test(reading[i + 1])) {
+      moras.push(reading[i] + reading[i + 1]);
+      i++;
+    } else {
+      moras.push(reading[i]);
+    }
+  }
+  return moras;
 }
+
+function pitchLabel(accent) {
+  if (accent === null || accent === undefined) return '';
+  const kind = accent === 0 ? 'heiban (flat)'
+             : accent === 1 ? 'atamadaka'
+             : 'nakadaka/odaka';
+  const drop = accent === 0 ? 'no drop' : `drops after mora ${accent}`;
+  const num = accent === 0 ? '⓪' : String(accent);
+  return `${num} · ${kind} · ${drop}`;
+}
+
+function pitchLevels(accent, moraCount) {
+  const levels = [];
+  for (let i = 1; i <= moraCount; i++) {
+    let high;
+    if (accent === 0) high = i !== 1;
+    else if (accent === 1) high = i === 1;
+    else high = i !== 1 && i <= accent;
+    levels.push(high);
+  }
+  levels.push(accent === 0);
+  return levels;
+}
+
+function pitchSVG(accent, reading) {
+  if (accent === null || accent === undefined || !reading) return '';
+  const moras = getMoras(reading);
+  if (!moras.length) return '';
+  const levels = pitchLevels(accent, moras.length);
+  const stepX = 22, topY = 9, botY = 27, r = 4.5, padL = 9;
+  const x = i => padL + i * stepX;
+  const y = hi => hi ? topY : botY;
+  const w = x(levels.length - 1) + padL;
+  const pts = levels.map((hi, i) => `${x(i)},${y(hi)}`).join(' ');
+  let dots = '';
+  levels.forEach((hi, i) => {
+    const isParticle = i === moras.length;
+    dots += `<circle cx="${x(i)}" cy="${y(hi)}" r="${r}" `
+          + `fill="${isParticle ? 'transparent' : 'var(--accent)'}" `
+          + `stroke="var(--accent)" stroke-width="1.5"/>`;
+    if (!isParticle) {
+      dots += `<text x="${x(i)}" y="44" text-anchor="middle" font-size="11" `
+            + `fill="var(--muted)" style="font-family:var(--jp)">${moras[i]}</text>`;
+    }
+  });
+  return `<svg width="${w}" height="48" viewBox="0 0 ${w} 48" style="display:inline-block;overflow:visible;vertical-align:middle">`
+       + `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`
+       + `${dots}</svg>`;
+}
+
+// Returns full HTML (graph + caption). Caller supplies the reading so the
+// contour can be drawn; falls back to caption-only if no reading.
+function renderPitch(accent, reading) {
+  const label = pitchLabel(accent);
+  if (!label) return '';
+  const svg = pitchSVG(accent, reading);
+  if (!svg) return `<span style="color:var(--muted)">${label}</span>`;
+  return `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:1px">`
+       + `${svg}<span style="font-size:0.72rem;color:var(--muted)">${label}</span></span>`;
+}
+
+const CIRCLED = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩'];
 
 function renderVocabBack(card) {
   const cd = card.card_data || {};
   const word = card.item_key;
   const isInflected = cd.base && cd.surface && cd.base !== cd.surface;
-  // Prefer explicit base_reading/base_definition; fall back to reading/definition only for non-inflected
-  const reading = cd.base_reading || (isInflected ? '' : (cd.reading || ''));
-  const definition = cd.base_definition || (isInflected ? '— click Fix definitions in vocab browser —' : (cd.definition || ''));
-  const rawSentenceHtml = cd.sentence_html || '';
-  const sentenceHtml = highlightSurface(rawSentenceHtml, cd.surface || word);
-  const sentenceBreakdown = cd.sentence_breakdown || '';
-  const kanji = cd.kanji_entries || [];
-  const sentenceAudioUrl = cd.sentence_audio_url || '';
-  const bdId = `bd-${card.id}`;
 
-  const wordFuri = (reading && reading !== word)
-    ? `<ruby>${word}<rt>${reading}</rt></ruby>` : word;
+  // Build the list of meanings to render. If meanings array is missing
+  // (legacy cards), synthesize one from the flat fields so the rendering
+  // path is unified.
+  let meanings = cd.meanings;
+  if (!meanings || !meanings.length) {
+    meanings = [{
+      definition: cd.definition,
+      base_definition: cd.base_definition,
+      reading: cd.reading,
+      base_reading: cd.base_reading,
+      pitch_accent: cd.pitch_accent,
+      sentence_html: cd.sentence_html,
+      sentence_audio_url: cd.sentence_audio_url,
+      sentence_breakdown: cd.sentence_breakdown,
+      passage_id: cd.passage_id,
+      sentence_idx: cd.sentence_idx,
+      image_url: cd.image_url, source_url: cd.source_url, source_title: cd.source_title,
+      sentence_translation: cd.sentence_translation, media_episode: cd.media_episode, media_line: cd.media_line,
+    }];
+  }
 
+  // Top-of-card: word + a single primary reading + a single pronounce button
+  const primaryReading = cd.base_reading || (isInflected ? '' : (cd.reading || '')) || meanings[0].base_reading || meanings[0].reading || '';
+  const wordFuri = (primaryReading && primaryReading !== word)
+    ? `<ruby>${word}<rt>${primaryReading}</rt></ruby>` : word;
+  // card.kanji is computed from the live RTK data; cd.kanji_entries is the older
+  // stored copy, which held only the kanji known when the card was added.
+  const kanji = (card.kanji && card.kanji.length) ? card.kanji : (cd.kanji_entries || []);
   const kanjiHtml = kanji.length ? `
-    <div class="back-kanji-tags">${kanji.map(k =>
-      `<span class="kanji-tag"><span class="kanji-char">${k.character}</span><span class="kanji-meta">#${k.rtk_index} ${k.keyword}</span></span>`
-    ).join('')}</div>` : '';
+    <div class="back-kanji-tags">${kanji.map(k => KanjiCard.tag(k)).join('')}</div>` : '';
 
-  // Cache breakdown content for the slide-in panel
-  if (sentenceBreakdown) {
-    window._currentBreakdown = {sentence: sentenceHtml, content: renderMarkdown(sentenceBreakdown)};
+  // Per-meaning sections. Each gets its own definition + sentence block.
+  // Breakdown panel: use the FIRST meaning that has one (rarely will user
+  // need to open a breakdown on a secondary sense).
+  const firstBreakdown = meanings.find(m => m.sentence_breakdown);
+  if (firstBreakdown) {
+    const firstSentenceHtml = highlightSurface(firstBreakdown.sentence_html || '', cd.surface || word);
+    window._currentBreakdown = {sentence: firstSentenceHtml, content: renderMarkdown(firstBreakdown.sentence_breakdown)};
   } else {
     window._currentBreakdown = null;
   }
 
-  const sentenceBlock = sentenceHtml ? `
-    <div class="back-section-label">Sentence in context
-      ${sentenceAudioUrl ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:6px" onclick="event.stopPropagation();playAudio('${sentenceAudioUrl}')">▶</button>` : ''}
-      ${sentenceBreakdown ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:4px" onclick="event.stopPropagation();openBreakdown()">≡</button>` : ''}
-    </div>
-    <div class="back-sentence">${sentenceHtml}</div>
-  ` : '';
+  // A meaning folded in from another spelling of the same word (わたす → 渡す) is
+  // the same sense: shown as one more sentence, not as a second meaning.
+  const senses = meanings.filter(m => !m.same_sense);
+  const meaningsHtml = meanings.map((m, idx) => {
+    const def = m.base_definition || m.definition || (isInflected ? '— click Fix definitions in vocab browser —' : '');
+    const sentenceHtml = highlightSurface(m.sentence_html || '', cd.surface || word);
+    const audioUrl = m.sentence_audio_url || '';
+    const hasBreakdown = !!m.sentence_breakdown && m === firstBreakdown;
+    const si = senses.indexOf(m);
+    const numberMark = senses.length > 1 && si >= 0 ? `<span style="color:var(--muted);font-weight:600;margin-right:6px">${CIRCLED[si] || (si+1)+'.'}</span>` : '';
+    const pitchStr = renderPitch(m.pitch_accent, m.base_reading || m.reading);
+    const sentenceBlock = sentenceHtml ? `
+      <div class="back-section-label" style="margin-top:6px">${m.same_sense ? 'Also seen in' : 'Sentence'}
+        <button class="btn furi-toggle" style="padding:2px 8px;font-size:0.7rem;margin-left:6px" onclick="event.stopPropagation();const f=this.closest('.flip-back').classList.toggle('show-furi');this.closest('.flip-back').querySelectorAll('.furi-toggle').forEach(b=>b.classList.toggle('on',f))" title="Toggle furigana">あ</button>
+        ${audioUrl ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:6px" onclick="event.stopPropagation();playAudio('${audioUrl}')">▶</button>` : ''}
+        ${hasBreakdown ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:4px" onclick="event.stopPropagation();openBreakdown()">≡</button>` : ''}
+        ${m.passage_id ? `<a href="/passage.html?id=${m.passage_id}${m.sentence_idx != null ? `&sentence=${m.sentence_idx}` : ''}" style="font-size:0.7rem;color:var(--muted);margin-left:8px" onclick="event.stopPropagation()">→ passage</a>` : ''}
+      </div>
+      <div class="back-sentence">${sentenceHtml}</div>` : '';
+    // Mined from a video (Yomitan/asbplayer via /ankiconnect): screenshot + link back.
+    // From a show episode: the line's English, and a link back to the line.
+    const minedBlock = (m.sentence_translation ? `<div style="font-size:0.8rem;color:var(--muted);line-height:1.45;margin-top:4px">${esc(m.sentence_translation)}</div>` : '')
+      + (m.image_url ? `<img src="${m.image_url}" alt="" style="display:block;max-width:100%;max-height:220px;border-radius:8px;margin:8px auto 0">` : '')
+      + (m.media_episode ? `<a href="/passage.html?media=${m.media_episode}&sentence=${m.media_line}" style="display:inline-block;font-size:0.7rem;color:var(--muted);margin:6px 10px 0 0" onclick="event.stopPropagation()">→ ${esc(m.source_title || 'episode')}</a>` : '')
+      + (m.source_url ? `<a href="${esc(m.source_url)}" target="_blank" rel="noopener" style="display:inline-block;font-size:0.7rem;color:var(--muted);margin-top:6px" onclick="event.stopPropagation()">→ ${m.media_episode ? 'video' : esc(m.source_title || 'video')}</a>` : '');
+    return `
+      <div style="width:100%;${idx > 0 ? 'border-top:1px solid var(--border,#333);padding-top:10px;' : ''}margin-top:${idx > 0 ? '10px' : '0'}">
+        ${m.same_sense ? '' : `<div class="back-definition">${numberMark}${esc(def)}</div>`}
+        ${pitchStr && senses.length > 1 && !m.same_sense ? `<div style="margin-top:4px">${pitchStr}</div>` : ''}
+        ${sentenceBlock}
+        ${minedBlock}
+      </div>`;
+  }).join('');
 
-  const pitchStr = renderPitch(cd.pitch_accent);
+  const topPitch = senses.length <= 1 ? renderPitch(cd.pitch_accent ?? meanings[0].pitch_accent, primaryReading) : '';
+
+  const grammarNote = cd.grammar_note || (meanings[0] && meanings[0].grammar_note) || '';
+  const grammarHtml = grammarNote ? `
+    <div class="back-section-label" style="width:100%">Grammar</div>
+    <div class="back-grammar">${esc(grammarNote)}</div>` : '';
 
   return `
-    <div style="font-size:2rem;font-family:var(--jp);text-align:center;line-height:1.4;margin-bottom:6px;width:100%">${wordFuri}</div>
-    <button class="btn" style="padding:2px 12px;font-size:0.75rem;margin-bottom:4px" onclick="event.stopPropagation();speakWord('${reading || word}')">▶ pronounce</button>
-    ${pitchStr ? `<div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;width:100%;text-align:center">Pitch: ${pitchStr}</div>` : ''}
-    <div class="back-section-label" style="width:100%">Meaning</div>
-    <div class="back-definition">${esc(definition)}</div>
+    <div style="font-size:calc(2rem * var(--jp-scale, 1.2));font-family:var(--jp);text-align:center;line-height:1.4;margin-bottom:6px;width:100%">${wordFuri}</div>
+    <button class="btn" style="padding:2px 12px;font-size:0.75rem;margin-bottom:4px" onclick="event.stopPropagation();speakWord('${primaryReading || word}')">▶ pronounce</button>
+    ${topPitch ? `<div style="margin-bottom:10px;width:100%;display:flex;justify-content:center">${topPitch}</div>` : '<div style="margin-bottom:6px"></div>'}
+    <div class="back-section-label" style="width:100%">${senses.length > 1 ? 'Meanings' : 'Meaning'}</div>
+    ${meaningsHtml}
+    ${grammarHtml}
     ${kanjiHtml}
-    ${sentenceBlock}
-    ${cd.passage_id ? `<a href="/passage.html?id=${cd.passage_id}${cd.sentence_idx != null ? `&sentence=${cd.sentence_idx}` : ''}" style="font-size:0.75rem;color:var(--muted);margin-top:8px" onclick="event.stopPropagation()">→ view passage</a>` : ''}
   `;
 }
 
@@ -742,12 +965,12 @@ document.addEventListener('keydown', e => {
 });
 
 function playAudio(src) {
-  new Audio(src).play().catch(() => {});
+  Sound.play(new Audio(src));
 }
 
 function speakWord(word) {
   if (!word) return;
-  new Audio(`/api/tts/word?text=${encodeURIComponent(word)}`).play().catch(() => {});
+  Sound.play(new Audio(`/api/tts/word?text=${encodeURIComponent(word)}`));
 }
 
 function esc(s) {
@@ -797,6 +1020,7 @@ async function rate(rating) {
 
   // Store for undo
   lastRated = {card, previousState: result.previous_state};
+  if (window.GoalDock) GoalDock.refreshSoon();
 
   if (rating === 1) {
     queue.push(card);          // back to end, doesn't count as completed
@@ -839,14 +1063,22 @@ async function buryCard() {
   // Allow burying without flipping — useful when you accidentally spoiled yourself
   const card = queue[0];
   if (!card) return;
-  queue.shift();
-  completed.add(card.id);
+  if (card.card_data && card.card_data.buried_on) return;
 
-  await fetch('/api/review/bury', {
+  const res = await fetch('/api/review/bury', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({card_id: card.id}),
   });
+  if (!res.ok) {
+    // Server refused (already buried once) — keep the card in the queue and
+    // re-render so the button shows the blocked state.
+    card.card_data = Object.assign({}, card.card_data, {buried_on: 'a previous day'});
+    renderCard(card);
+    return;
+  }
+  queue.shift();
+  completed.add(card.id);
 
   if (queue.length === 0) {
     updateProgress();
@@ -857,22 +1089,108 @@ async function buryCard() {
 }
 
 // ── Done ──────────────────────────────────────────────────
-function showDone() {
+// During recovery the queue only holds today's share of the backlog, so an empty
+// queue means "done for today" — said plainly, with the backlog's progress, an
+// optional "do 10 more", and the daily share (changes apply from tomorrow).
+let recovery = null;
+
+async function showDone() {
   const done = doneCount();
   document.getElementById('review-count').textContent = `${done}/${totalCount} done`;
   document.getElementById('progress-bar').style.width = '100%';
-  document.getElementById('review-area').innerHTML = `
+  try {
+    const r = await fetch('/api/recovery').then(r => r.ok ? r.json() : null);
+    recovery = r && r.active ? r : null;
+  } catch (e) { recovery = null; }
+  const reviewed = `${done} card${done !== 1 ? 's' : ''} reviewed.`;
+  const looked = (await KanjiCard.lookups()).length;
+  const day = await fetch('/api/day').then(r => r.ok ? r.json() : null).catch(() => null);
+  const earlyHTML = day && day.can_start_early
+    ? `<button class="btn active" onclick="GoalDock.startEarly(this)">Up early? Start tomorrow's share now</button>` : '';
+  const quizHTML = looked ? `<div class="lookup-box">You looked up <strong>${looked} kanji</strong> while reading lately.
+      <button class="btn" onclick="KanjiCard.quiz(showDone)">Quiz yourself on them</button></div>` : '';
+  document.getElementById('review-area').innerHTML = recovery ? `
+    <div class="done-screen">
+      <h2>Done for today</h2>
+      <p>${done ? reviewed + ' ' : ''}That's today's ${deckType ? deckType + ' ' : ''}share — the rest waits for tomorrow.</p>
+      <div class="done-actions">
+        ${earlyHTML}
+        ${moreType() ? `<button class="btn" onclick="doMore()">Do 10 more ${moreType()}</button>` : ''}
+        <button class="btn" onclick="location.href='/'">Back to passages</button>
+      </div>
+      ${quizHTML}
+      <div class="recovery-box" id="recovery-box">${recoveryBoxHTML()}</div>
+    </div>` : `
     <div class="done-screen">
       <h2>All done!</h2>
-      <p>${done} card${done !== 1 ? 's' : ''} reviewed.</p>
-      <button class="btn" onclick="location.href='/'">Back to passages</button>
+      <p>${reviewed}</p>
+      <div class="done-actions">${earlyHTML}
+      <button class="btn" onclick="location.href='/'">Back to passages</button></div>
+      ${quizHTML}
     </div>
   `;
+}
+
+// Which backlog "do 10 more" draws from — this deck's type, or kanji first.
+function moreType() {
+  if (!recovery) return null;
+  const t = deckType || (recovery.held_kanji ? 'kanji' : 'vocab');
+  return recovery['held_' + t] ? t : null;
+}
+
+function recoveryBoxHTML() {
+  const r = recovery;
+  const n = x => x.toLocaleString('en-US');
+  const left = r.held
+    ? `<strong>${n(r.held)}</strong> cards still queued (${n(r.held_kanji)} kanji · ${n(r.held_vocab)} vocab) —
+       about <strong>${r.days_left} day${r.days_left === 1 ? '' : 's'}</strong> at this pace.
+       Kanji come back in RTK order. Skipping a day never makes the next one bigger.`
+    : r.rtk_left
+      ? `<strong>Backlog cleared.</strong> RTK: <strong>${n(r.rtk_left)}</strong> kanji to go at ${r.new_kanji_per_day} a day —
+         <strong>${r.rtk_days} day${r.rtk_days === 1 ? '' : 's'} left</strong>.`
+      : `<strong>Backlog cleared.</strong> Everything that piled up has come back through.`;
+  const stepper = (field, label) => `${label}
+    <button onclick="setShare('${field}', -5)" aria-label="Fewer ${label}">−</button>
+    <span class="share-val">${r[field]}</span>
+    <button onclick="setShare('${field}', 5)" aria-label="More ${label}">+</button>`;
+  return `${left}
+    ${r.days_cleared ? `<div style="margin-top:6px">✓ ${r.days_cleared} day${r.days_cleared === 1 ? '' : 's'} cleared so far.</div>` : ''}
+    ${r.held ? `<div class="share-row">Daily share: ${stepper('kanji_per_day', 'kanji')} · ${stepper('vocab_per_day', 'vocab')}</div>
+    <div class="share-note">Changes apply from tomorrow.</div>` : ''}`;
+}
+
+async function setShare(field, delta) {
+  if (!recovery) return;
+  const v = Math.max(0, Math.min(200, recovery[field] + delta));
+  if (v === recovery[field]) return;
+  const r = await fetch('/api/recovery/settings', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({[field]: v}),
+  });
+  if (!r.ok) return;
+  recovery = await r.json();
+  const box = document.getElementById('recovery-box');
+  if (box) box.innerHTML = recoveryBoxHTML();
+  if (window.GoalDock) GoalDock.refresh();
+}
+
+async function doMore() {
+  const t = moreType();
+  if (!t) return;
+  await fetch('/api/recovery/extra', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({card_type: t, n: 10}),
+  });
+  if (window.GoalDock) GoalDock.refresh();
+  load();
 }
 
 // ── Keyboard shortcuts (2-button system) ─────────────────
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  // A held key auto-repeats ~6×/s — one press is one action. (A held space once
+  // rated 218 cards "Got it" in 35 seconds.)
+  if (e.repeat) { if ([' ', 'Enter', 'f', 'F', 'z', 'Z'].includes(e.key)) e.preventDefault(); return; }
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     if (!flipped) flipCard();

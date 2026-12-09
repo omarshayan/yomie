@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yomie</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/track.js"></script>
+  <link rel="stylesheet" href="/style.css?v=20260918">
+  <script src="/track.js?v=20260918"></script>
+  <script src="/goal-dock.js?v=20261121" defer></script>
+  <script src="/goal.js?v=20261111"></script>
 </head>
 <body>
 
@@ -18,12 +20,15 @@
     <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
     <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
     <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/drills.html">Drills</a>
+    <a class="nav-link" href="/listen.html">Listen</a>
     <a class="nav-link" href="/stats.html">Stats</a>
   </div>
 </nav>
 <script>document.querySelectorAll('.nav-link').forEach(a=>{const u=new URL(a.href);if(u.pathname===location.pathname&&u.search===location.search)a.classList.add('active');});</script>
 
 <div class="list-container">
+  <div id="shows" style="display:none;margin-bottom:28px"></div>
   <div class="list-header">
     <span class="list-title">Passages</span>
     <span class="list-count" id="count"></span>
@@ -55,8 +60,12 @@ const STAGES = [
   ['Scouting vocabulary',       10],
   ['Generating passage',        30],
   ['Proofreading',              55],
+  ['Checking spoken features',  60],
   ['Attributing speakers',      62],
-  ['Annotating tokens',         72],
+  ['Checking new vocabulary',   74],
+  ['Fixing who speaks',        79],
+  ['Adding new vocabulary',     76],
+  ['Annotating tokens',         80],
   ['Generating sentence breakdowns', 85],
   ['Generating audio',          93],
   ['Done',                     100],
@@ -77,9 +86,19 @@ async function load() {
   document.getElementById('count').textContent = `${passages.length} passage${passages.length !== 1 ? 's' : ''}`;
 
   const btn = document.getElementById('btn-generate');
-  if (!arc.complete) {
-    const label = arc.slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-    btn.textContent = `Generate Ep. ${arc.next_episode + 1} — ${label}`;
+  if (!arc.complete && arc.available) {
+    const label = arc.slug.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const take = arc.variation_profile && arc.variation_profile !== 'A'
+      ? ` (${arc.variation_profile} · ${arc.variation_label})` : '';
+    btn.textContent = `Generate Ep. ${arc.display_number ?? arc.next_episode + 1} — ${label}${take}`;
+    btn.title = arc.reason || '';
+    btn.style.display = '';
+  } else if (!arc.complete) {
+    // Nothing due — variation spacing is deliberate, so say so rather than
+    // offering a button that will 409.
+    btn.textContent = 'Nothing due yet';
+    btn.disabled = true;
+    btn.title = arc.reason || '';
     btn.style.display = '';
   }
 
@@ -101,17 +120,82 @@ async function load() {
     }).join('');
   }
 
+  if (window.GoalDock) GoalDock.refresh();
+  loadShows();
+
   // If a generation is already running, attach to it
   if (status.running) attachToGeneration(status);
 }
 
-async function generate() {
+// ── Shows ─────────────────────────────────────────────────
+// Episodes imported from subtitle files (scripts/import_subs.py). Ready ones open in
+// the reader; the rest have a Prepare button (~10–15 min, one at a time).
+let showsPoll = null;
+function escH(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+async function loadShows() {
+  let d;
+  try { d = await fetch('/api/media').then(r => r.json()); } catch (e) { return; }
+  const el = document.getElementById('shows');
+  if (!d.episodes || !d.episodes.length) { el.style.display = 'none'; return; }
+  const byShow = {};
+  d.episodes.forEach(e => (byShow[e.show] = byShow[e.show] || []).push(e));
+  // Ready (and in-progress) episodes as cards; of the rest, just the next one to
+  // prepare — eleven empty cards would bury the passages.
+  el.innerHTML = Object.entries(byShow).map(([show, eps]) => {
+    const shown = eps.filter(e => e.status === 'ready' || (d.running && d.running_episode === e.id) || e.status === 'error');
+    const next = eps.find(e => !shown.includes(e) && e.status !== 'ready');
+    const cards = shown.map(e => {
+      const running = d.running && d.running_episode === e.id;
+      let right = '';
+      if (running) right = escH(d.stage || 'Preparing…');
+      else if (e.status === 'error') right = `<button class="btn" ${d.running ? 'disabled' : ''} onclick="event.stopPropagation();prepareEp(${e.id}, this)">Retry</button>`;
+      else if (e.saved) right = `${e.saved} word${e.saved === 1 ? '' : 's'} saved`;
+      const open = e.status === 'ready' ? `onclick="location.href='/passage.html?media=${e.id}'"` : '';
+      return `<div class="passage-card" ${open} style="${e.status === 'ready' ? '' : 'cursor:default'}">
+        <div style="display:flex;align-items:baseline;gap:10px">
+          <div class="passage-title" style="flex:1">Episode ${e.number}${e.title ? ' — ' + escH(e.title) : ''}</div>
+          <div style="font-size:0.75rem;color:var(--muted);white-space:nowrap">${right}</div>
+        </div>
+        ${e.summary ? `<div style="font-size:0.82rem;line-height:1.5;color:var(--muted);margin-top:6px">${escH(e.summary)}</div>` : ''}
+        ${e.status === 'error' ? `<div style="font-size:0.72rem;color:var(--accent)">${escH((e.error || '').slice(0, 160))}</div>` : ''}
+      </div>`;
+    }).join('');
+    const prep = next && !d.running ? `<button class="btn" onclick="prepareEp(${next.id}, this)"
+        title="Translates, splits into scenes and annotates every line — about 15 minutes">Prepare episode ${next.number}</button>` : '';
+    return `<div class="list-header"><span class="list-title">${escH(show)}</span>
+      <span class="list-count">${eps.filter(e => e.status === 'ready').length} of ${eps.length} episodes ready</span>
+      <div class="spacer"></div>${prep}</div>${cards}`;
+  }).join('');
+  el.style.display = '';
+  clearTimeout(showsPoll);
+  if (d.running) showsPoll = setTimeout(loadShows, 10000);
+}
+
+async function prepareEp(id, btn) {
+  btn.disabled = true;
+  const r = await fetch(`/api/media/${id}/prepare`, { method: 'POST' });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.detail || 'Could not start'); }
+  loadShows();
+}
+
+// ONE ACTIVE PASSAGE AT A TIME — generating over an unfinished one replaces it.
+async function generate(replace) {
   const btn = document.getElementById('btn-generate');
   btn.disabled = true;
   try {
-    const res = await fetch('/api/generate', { method: 'POST' });
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(replace ? { replace: true } : {}),
+    });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || 'Failed');
+    if (res.status === 409 && data.detail && data.detail.needs_confirm) {
+      btn.disabled = false;
+      if (confirm(data.detail.message + '\n\nReplace today\'s passage?')) return generate(true);
+      return;
+    }
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Failed');
     attachToGeneration(data);
   } catch (e) {
     btn.disabled = false;

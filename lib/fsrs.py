@@ -137,6 +137,11 @@ def _compute_next(card_dict: dict, rating: int):
         else:
             old_iv = max(MIN_INTERVAL_D, interval)
             new_interval = old_iv * GOOD_MULTIPLIER
+            # Anki uses half-away-from-zero rounding (not Python's banker's), and
+            # enforces strictly-increasing intervals via max(rounded, prev+1).
+            # Apply both before fuzz, matching Anki's order of operations.
+            new_interval = math.floor(new_interval + 0.5)
+            new_interval = max(new_interval, old_iv + 1)
             new_interval = _fuzz(new_interval, fuzz_seed)
             new_interval = max(MIN_INTERVAL_D, min(MAX_INTERVAL_D, new_interval))
 
@@ -173,7 +178,7 @@ def review(card_dict: dict, rating: int) -> tuple[dict, dict]:
     result = {
         "due_at": due.isoformat(),
         "last_review": now.isoformat(),
-        "scheduled_days": int(round(new_interval)) if new_state == "review" else 0,
+        "scheduled_days": int(math.floor(new_interval + 0.5)) if new_state == "review" else 0,
         "elapsed_days": 0,
         # legacy columns — keep populated so existing DB code doesn't choke
         "stability": float(new_interval) if new_state == "review" else None,
@@ -189,7 +194,7 @@ def review(card_dict: dict, rating: int) -> tuple[dict, dict]:
         "state_after": new_state,
         "stability": float(new_interval) if new_state == "review" else 0.0,
         "difficulty": 5.0,
-        "scheduled_days": int(round(new_interval)) if new_state == "review" else 0,
+        "scheduled_days": int(math.floor(new_interval + 0.5)) if new_state == "review" else 0,
     }
     return result, log
 

@@ -46,7 +46,8 @@ def auth_enabled() -> bool:
 
 
 # Paths that bypass auth (the login flow itself, plus the favicon/etc.)
-_PUBLIC = {"/login", "/favicon.ico", "/robots.txt", "/health"}
+_PUBLIC = {"/login", "/favicon.ico", "/robots.txt", "/health",
+           "/ankiconnect"}   # key-authenticated (api/main.py _anki_key) — extensions have no cookie
 
 
 async def auth_middleware(request: Request, call_next):

@@ -4,8 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kanji — Yomie</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/track.js"></script>
+  <link rel="stylesheet" href="/style.css?v=20260918">
+  <script src="/track.js?v=20260918"></script>
+  <script src="/goal-dock.js?v=20261121" defer></script>
+  <script src="/kanji-card.js?v=20261114"></script>
+  <script src="/goal.js?v=20261111"></script>
   <style>
     @font-face {
       font-family: 'StrokeOrder';
@@ -32,7 +35,6 @@
       margin-bottom: 14px;
       border-bottom: 1px solid var(--border);
     }
-    .sticky-header > #daily-goal { margin-bottom: 8px; }
 
     .grid-controls {
       display: flex;
@@ -102,7 +104,7 @@
 
     .kgrid-char {
       font-family: var(--jp);
-      font-size: 1.45rem;
+      font-size: calc(1.45rem * var(--jp-scale, 1.2));
       line-height: 1;
       position: relative;
     }
@@ -182,13 +184,13 @@
 
     .detail-char {
       font-family: var(--jp);
-      font-size: 4rem;
+      font-size: calc(4rem * var(--jp-scale, 1.2));
       line-height: 1;
       flex-shrink: 0;
     }
     .detail-char-stroke {
       font-family: 'StrokeOrder', var(--jp);
-      font-size: 4rem;
+      font-size: calc(4rem * var(--jp-scale, 1.2));
       line-height: 1;
       flex-shrink: 0;
       color: var(--text);
@@ -435,6 +437,8 @@
     <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
     <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
     <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/drills.html">Drills</a>
+    <a class="nav-link" href="/listen.html">Listen</a>
     <a class="nav-link" href="/stats.html">Stats</a>
   </div>
 </nav>
@@ -443,21 +447,13 @@
 <div class="kanji-layout">
   <div class="kanji-grid-panel">
     <div class="sticky-header">
-    <div id="daily-goal" style="padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
-      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
-        <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted)">Today's additions</div>
-        <div id="dg-count" style="font-size:0.95rem;font-weight:700;color:var(--text)">— / 25</div>
-        <div id="dg-status" style="font-size:0.75rem;color:var(--muted);margin-left:auto"></div>
-      </div>
-      <div style="height:4px;background:var(--bg);border-radius:2px;overflow:hidden;margin-top:6px">
-        <div id="dg-bar" style="height:100%;width:0%;background:var(--accent);border-radius:2px;transition:width 0.3s ease,background 0.3s ease"></div>
-      </div>
-    </div>
+    <div id="kanji-goal-wrap" style="margin-bottom:8px"></div>
     <div class="grid-controls">
       <button class="btn" id="btn-all" onclick="setFilter('all')">All</button>
       <button class="btn" id="btn-unlocked" onclick="setFilter('unlocked')">Unlocked</button>
       <button class="btn" id="btn-jump-locked" onclick="jumpToFirstLocked()" title="Jump to first locked kanji">→ Next locked</button>
       <button class="btn" id="btn-maturity" onclick="toggleMaturity()" title="Color cells by FSRS maturity">Maturity</button>
+      <button class="btn" id="btn-lookups" onclick="KanjiCard.quiz(refreshLookups)" title="Quiz yourself on the kanji you tapped while reading" style="display:none">Looked up</button>
       <input type="search" id="kanji-search" placeholder="keyword, kanji, or primitive…"
         style="flex:1;min-width:140px;padding:7px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-family:var(--ui);font-size:0.88rem;color:var(--text);"
         oninput="applyFilters()">
@@ -517,34 +513,6 @@ let itemMap = {};       // rtk_index → item
 let allItems = [];      // full loaded set (pre-filter, pre-search)
 
 // ── Boot ─────────────────────────────────────────────────
-const DAILY_GOAL = 25;
-
-function logicalDateOf(iso) {
-  // Date string YYYY-MM-DD in user's local tz, with 4 AM rollover.
-  if (!iso) return null;
-  const d = new Date(new Date(iso).getTime() - 4 * 60 * 60 * 1000);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-}
-
-function updateDailyGoal() {
-  const today = logicalDateOf(new Date().toISOString());
-  const count = allItems.filter(i => i.date_unlocked && logicalDateOf(i.date_unlocked) === today).length;
-  const pct = Math.min(100, (count / DAILY_GOAL) * 100);
-  document.getElementById('dg-count').textContent = `${count} / ${DAILY_GOAL}`;
-  const bar = document.getElementById('dg-bar');
-  bar.style.width = pct + '%';
-  const status = document.getElementById('dg-status');
-  if (count >= DAILY_GOAL) {
-    bar.style.background = '#5ab85a';
-    status.textContent = `✓ goal hit (+${count - DAILY_GOAL} extra)`;
-    status.style.color = '#5ab85a';
-  } else {
-    bar.style.background = 'var(--accent)';
-    status.textContent = `${DAILY_GOAL - count} more to hit goal`;
-    status.style.color = 'var(--muted)';
-  }
-}
-
 async function loadGrid(page) {
   currentPage = page;
   const unlocked_only = filter === 'unlocked' ? '&unlocked_only=true' : '';
@@ -554,8 +522,42 @@ async function loadGrid(page) {
   itemMap = {};
   allItems.forEach(item => { itemMap[item.rtk_index] = item; });
   applyFilters();
-  updateDailyGoal();
+  if (window.GoalDock) GoalDock.refresh();   // today's goals live in the corner dock
+  refreshKanjiGoal();
 }
+
+// Kanji unlocked today — the bar on this page, since this is where they're added.
+// Target: recovery's new_kanji_per_day while recovery is on, else Goal.KANJI_DAILY_GOAL.
+async function refreshKanjiGoal() {
+  const wrap = document.getElementById('kanji-goal-wrap');
+  if (!wrap.firstElementChild) wrap.innerHTML = Goal.goalCardHTML('kgoal', 'Kanji today');
+  try {
+    const d = await (await fetch('/api/goals/today')).json();
+    const r = d.recovery;
+    const goal = (r && r.new_kanji_per_day) || Goal.KANJI_DAILY_GOAL;
+    const tail = r && r.rtk_left
+      ? ` · RTK ${r.rtk_left} to go, ${r.rtk_days} day${r.rtk_days === 1 ? '' : 's'} left` : '';
+    Goal.renderGoalBar({
+      countEl: document.getElementById('kgoal-count'),
+      barEl: document.getElementById('kgoal-bar'),
+      statusEl: document.getElementById('kgoal-status'),
+      count: d.kanji_today, goal,
+      doneText: (c, g) => `✓ goal hit${c > g ? ` (+${c - g} extra)` : ''}${tail}`,
+      todoText: (c, g) => `${g - c} more today${tail}`,
+    });
+  } catch (e) {
+    if (!refreshKanjiGoal.retried) { refreshKanjiGoal.retried = true; setTimeout(refreshKanjiGoal, 2000); }
+  }
+}
+
+// Kanji tapped while reading a passage — the recognition quiz (kanji-card.js).
+async function refreshLookups() {
+  const n = (await KanjiCard.lookups()).length;
+  const b = document.getElementById('btn-lookups');
+  b.style.display = n ? '' : 'none';
+  b.textContent = `Looked up (${n})`;
+}
+refreshLookups();
 
 function setFilter(f) {
   filter = f;
@@ -681,6 +683,9 @@ function renderDetail(item) {
   let badgeHtml = '';
   if (!item.unlocked) {
     badgeHtml = `<span class="detail-status-badge badge-locked">locked</span>`;
+  } else if (item.held) {
+    // In the recovery backlog: its due date no longer says when it comes up.
+    badgeHtml = `<span class="detail-status-badge badge-review" title="Comes back in RTK order with the daily share">queued</span>`;
   } else if (item.card_state === 'review') {
     const due = item.due_at ? new Date(item.due_at) : null;
     const overdue = due && due < new Date();
@@ -714,7 +719,8 @@ function renderDetail(item) {
       ? ` · ${item.scheduled_days}d interval` : '';
     statsHtml = `<div class="detail-card-stats" style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:10px">
       <span>Maturity:</span><span style="color:var(--text)">${matLabel}${intervalStr}</span>
-      <span>Next due:</span><span style="color:var(--text)">${fmtDate(item.due_at)}${daysFromNow(item.due_at) ? ` <span style="color:var(--muted)">(${daysFromNow(item.due_at)})</span>` : ''}</span>
+      <span>Next due:</span><span style="color:var(--text)">${item.held ? 'queued — comes back in RTK order'
+        : fmtDate(item.due_at) + (daysFromNow(item.due_at) ? ` <span style="color:var(--muted)">(${daysFromNow(item.due_at)})</span>` : '')}</span>
       <span>Unlocked:</span><span style="color:var(--text)">${fmtDate(item.date_unlocked)}</span>
     </div>`;
   }
@@ -814,7 +820,7 @@ function renderDetail(item) {
       storyEl.addEventListener('blur', () => {
         const text = storyEl.textContent.trim();
         if (!text) { storyEl.innerHTML = '<span class="story-placeholder">No story yet — generate one below or type here</span>'; return; }
-        if (currentDetailItem) currentDetailItem.story = text;
+        rememberStory(item.rtk_index, text);
         fetch('/api/kanji/save-story', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({character: char, story: text}),
@@ -823,6 +829,14 @@ function renderDetail(item) {
       storyEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); storyEl.blur(); } });
     }
   }
+}
+
+// A saved story must land on the grid's copy of the item too, not just the one the
+// panel is showing — after an unlock the panel shows a fresh copy, so going back to
+// the kanji from the grid rendered the stale item and the story looked lost.
+function rememberStory(rtkIndex, text) {
+  if (currentDetailItem) currentDetailItem.story = text;
+  if (rtkIndex != null && itemMap[rtkIndex]) itemMap[rtkIndex].story = text;
 }
 
 // ── Primitive chips ────────────────────────────────────────
@@ -947,7 +961,7 @@ async function acceptStory(char, text) {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({character: char, story: text}),
   });
-  if (currentDetailItem) currentDetailItem.story = text;
+  rememberStory(currentDetailItem?.rtk_index, text);
   const el = document.getElementById('current-story');
   if (el) { el.textContent = text; }
   else {
@@ -957,6 +971,23 @@ async function acceptStory(char, text) {
   document.getElementById('story-preview').style.display = 'none';
   if (document.getElementById('story-actions'))
     document.getElementById('story-actions').style.display = 'none';
+}
+
+// Brief bottom-centre message — used when unlocking wakes suspended vocab.
+function showToast(msg) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:300;' +
+      'background:var(--surface);border:1px solid #5ab85a;color:var(--text);padding:9px 16px;' +
+      'border-radius:999px;font-size:0.82rem;box-shadow:0 4px 18px rgba(0,0,0,.4);transition:opacity .3s';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { el.style.opacity = '0'; }, 3200);
 }
 
 async function unlockKanji(char) {
@@ -969,15 +1000,27 @@ async function unlockKanji(char) {
       body: JSON.stringify({character: char}),
     });
     if (!res.ok) throw new Error('failed');
+    const unlockInfo = await res.json().catch(() => ({}));
+    // Say what this unlock did to the vocab deck: cards woken from suspension, and
+    // kana cards that now switch to their kanji spelling (わたす → 渡す).
+    const woke = unlockInfo.unsuspended || 0, up = unlockInfo.upgraded || [];
+    const parts = [];
+    if (woke) parts.push(`${woke} vocab card${woke === 1 ? '' : 's'} unsuspended`);
+    if (up.length) parts.push(up.map(u => `${u.kana} → ${u.kanji}`).join(', '));
+    if (parts.length) showToast(parts.join(' · '));
     await loadGrid(currentPage);
     const dataRes = await fetch(`/api/kanji/${encodeURIComponent(char)}/data`);
     const data = await dataRes.json();
-    renderDetail({
+    // Render the grid's own item (updated in place), so what you type next — story,
+    // primitives — is still there when you come back to this kanji from the grid.
+    const fresh = {
       ...data,
       unlocked: true,
       keyword: data.keyword || data.rtk_keyword,
       story: data.story || data.rtk_story,
-    });
+    };
+    const gridItem = Object.values(itemMap).find(i => i.character === char);
+    renderDetail(gridItem ? Object.assign(gridItem, fresh) : fresh);
     // Auto-focus the story field so the user can start writing immediately
     requestAnimationFrame(() => {
       const storyEl = document.getElementById('current-story');

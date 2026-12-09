@@ -4,8 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vocab — Yomie</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/track.js"></script>
+  <link rel="stylesheet" href="/style.css?v=20260918">
+  <script src="/track.js?v=20260918"></script>
+  <script src="/sound.js?v=20260919"></script>
+  <script src="/goal.js?v=20261111"></script>
+  <script src="/kanji-card.js?v=20261114"></script>
+  <script src="/goal-dock.js?v=20261121" defer></script>
   <style>
     .vocab-wrap { max-width: 720px; margin: 0 auto; padding: 24px 20px 80px; }
 
@@ -18,6 +22,12 @@
       padding: 8px 12px; border: 1px solid var(--border);
       border-radius: 8px; background: var(--surface);
       font-family: var(--ui); font-size: 0.9rem; color: var(--text);
+    }
+    .vocab-filter {
+      padding: 8px 10px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--surface);
+      color: var(--text); font-family: var(--ui); font-size: 0.85rem;
+      max-width: 200px;
     }
     .vocab-count { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
 
@@ -61,11 +71,11 @@
     .vocab-row.expanded { background: var(--bg); border-color: var(--accent); }
 
     .vocab-word {
-      font-family: var(--jp); font-size: 1.4rem;
+      font-family: var(--jp); font-size: calc(1.4rem * var(--jp-scale, 1.2));
       line-height: 1.3;
     }
     .vocab-reading {
-      font-size: 0.9rem; color: var(--muted);
+      font-size: calc(0.9rem * var(--jp-scale, 1.2)); color: var(--muted);
       font-family: var(--jp);
     }
     .vocab-def {
@@ -90,12 +100,24 @@
     .vocab-row.expanded .vocab-detail { display: block; }
 
     .vocab-sentence {
-      font-family: var(--jp); font-size: 1.2rem;
+      font-family: var(--jp); font-size: calc(1.2rem * var(--jp-scale, 1.2));
       line-height: 1.8; color: var(--text);
       background: var(--surface); border-radius: 6px;
       padding: 8px 12px; margin-bottom: 8px;
     }
     .vocab-kanji-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+
+    /* Suspended: waiting on a kanji, so it never comes up for review. */
+    .vocab-row.suspended .vocab-word { color: var(--muted); }
+    .vocab-row.suspended .vocab-def { opacity: 0.6; }
+    .susp-badge {
+      display: inline-block; font-size: 0.62rem; letter-spacing: 0.04em;
+      text-transform: uppercase; font-weight: 600; padding: 1px 6px; border-radius: 4px;
+      border: 1px solid rgba(204,64,64,0.5); color: #f08080; margin-top: 3px;
+    }
+    .susp-badge.manual { border-color: var(--border-hover); color: var(--muted); }
+    .susp-why { font-family: var(--jp); font-size: 0.78rem; color: #f08080; margin-bottom: 8px; }
+    .susp-why .plain { font-family: var(--ui); color: var(--muted); }
 
     .vocab-actions { display: flex; gap: 8px; }
     .btn-delete { color: #c0392b; border-color: #c0392b; }
@@ -115,6 +137,8 @@
     <a class="nav-link" href="/vocab.html">Vocab<br>Browser</a>
     <a class="nav-link" href="/review.html?type=kanji">Kanji<br>Review</a>
     <a class="nav-link" href="/review.html?type=vocab">Vocab<br>Review</a>
+    <a class="nav-link" href="/drills.html">Drills</a>
+    <a class="nav-link" href="/listen.html">Listen</a>
     <a class="nav-link" href="/stats.html">Stats</a>
   </div>
 </nav>
@@ -122,11 +146,22 @@
 
 <div class="vocab-wrap">
   <div class="vocab-toolbar">
-    <input class="vocab-search" id="search" type="search" placeholder="Search words or definitions…" oninput="render()">
-    <select id="sort-mode" onchange="render()" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-family:var(--ui);font-size:0.85rem;">
+    <input class="vocab-search" id="search" type="search" placeholder="Search — kanji, kana, rōmaji, or meaning…" oninput="render()">
+    <select id="sort-mode" onchange="render()" class="vocab-filter">
       <option value="recent">Sort: recent first</option>
       <option value="oldest">Sort: oldest first</option>
       <option value="passage">Sort: by passage (chronological)</option>
+    </select>
+    <select id="filter-pos" onchange="render()" class="vocab-filter">
+      <option value="">All parts of speech</option>
+    </select>
+    <select id="filter-passage" onchange="render()" class="vocab-filter">
+      <option value="">All passages</option>
+    </select>
+    <select id="filter-susp" onchange="render()" class="vocab-filter">
+      <option value="">Active + suspended</option>
+      <option value="active">Active only</option>
+      <option value="suspended">Suspended only</option>
     </select>
     <span class="vocab-count" id="count"></span>
     <button class="btn" onclick="toggleMaturity()">Maturity</button>
@@ -146,6 +181,50 @@
 <script>
 let allCards = [];
 let expandedId = null;
+let passageTitles = {};   // passage_id -> title
+
+// ── Kana → rōmaji (Hepburn-ish) for latin-alphabet search ──
+const ROMAJI = {
+  きゃ:'kya',きゅ:'kyu',きょ:'kyo',しゃ:'sha',しゅ:'shu',しょ:'sho',
+  ちゃ:'cha',ちゅ:'chu',ちょ:'cho',にゃ:'nya',にゅ:'nyu',にょ:'nyo',
+  ひゃ:'hya',ひゅ:'hyu',ひょ:'hyo',みゃ:'mya',みゅ:'myu',みょ:'myo',
+  りゃ:'rya',りゅ:'ryu',りょ:'ryo',ぎゃ:'gya',ぎゅ:'gyu',ぎょ:'gyo',
+  じゃ:'ja',じゅ:'ju',じょ:'jo',びゃ:'bya',びゅ:'byu',びょ:'byo',
+  ぴゃ:'pya',ぴゅ:'pyu',ぴょ:'pyo',
+  あ:'a',い:'i',う:'u',え:'e',お:'o',
+  か:'ka',き:'ki',く:'ku',け:'ke',こ:'ko',
+  さ:'sa',し:'shi',す:'su',せ:'se',そ:'so',
+  た:'ta',ち:'chi',つ:'tsu',て:'te',と:'to',
+  な:'na',に:'ni',ぬ:'nu',ね:'ne',の:'no',
+  は:'ha',ひ:'hi',ふ:'fu',へ:'he',ほ:'ho',
+  ま:'ma',み:'mi',む:'mu',め:'me',も:'mo',
+  や:'ya',ゆ:'yu',よ:'yo',
+  ら:'ra',り:'ri',る:'ru',れ:'re',ろ:'ro',
+  わ:'wa',を:'o',ん:'n',
+  が:'ga',ぎ:'gi',ぐ:'gu',げ:'ge',ご:'go',
+  ざ:'za',じ:'ji',ず:'zu',ぜ:'ze',ぞ:'zo',
+  だ:'da',ぢ:'ji',づ:'zu',で:'de',ど:'do',
+  ば:'ba',び:'bi',ぶ:'bu',べ:'be',ぼ:'bo',
+  ぱ:'pa',ぴ:'pi',ぷ:'pu',ぺ:'pe',ぽ:'po',
+  ぁ:'a',ぃ:'i',ぅ:'u',ぇ:'e',ぉ:'o',ー:'',
+};
+function kanaToRomaji(str) {
+  if (!str) return '';
+  // katakana → hiragana so one table covers both
+  let s = str.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const pair = s.slice(i, i + 2);
+    if (ROMAJI[pair]) { out += ROMAJI[pair]; i++; continue; }
+    if (s[i] === 'っ') {                      // small tsu → double next consonant
+      const next = ROMAJI[s.slice(i + 1, i + 3)] || ROMAJI[s[i + 1]] || '';
+      if (next) out += next[0];
+      continue;
+    }
+    out += ROMAJI[s[i]] ?? s[i];
+  }
+  return out;
+}
 
 function toggleMaturity() {
   document.body.classList.toggle('show-maturity');
@@ -161,21 +240,77 @@ function maturityClass(c) {
 }
 
 async function load() {
-  const res = await fetch('/api/vocab/list');
-  allCards = await res.json();
+  const [vres, pres] = await Promise.all([
+    fetch('/api/vocab/list'),
+    fetch('/api/passages'),
+  ]);
+  allCards = await vres.json();
+  const passages = pres.ok ? await pres.json() : [];
+  passageTitles = {};
+  passages.forEach(p => { passageTitles[p.id] = p.title || p.id; });
+  populateFilters();
   render();
+}
+
+// Build the POS + passage dropdown options from the loaded cards.
+function populateFilters() {
+  const posSel = document.getElementById('filter-pos');
+  const posCounts = {};
+  allCards.forEach(c => {
+    const pos = (c.card_data || {}).pos || '(unlabeled)';
+    posCounts[pos] = (posCounts[pos] || 0) + 1;
+  });
+  const posOpts = Object.keys(posCounts).sort((a, b) => posCounts[b] - posCounts[a]);
+  posSel.innerHTML = '<option value="">All parts of speech</option>' +
+    posOpts.map(p => `<option value="${p}">${p} (${posCounts[p]})</option>`).join('');
+
+  const passSel = document.getElementById('filter-passage');
+  const passCounts = {};
+  allCards.forEach(c => {
+    const pid = (c.card_data || {}).passage_id || '';
+    if (pid) passCounts[pid] = (passCounts[pid] || 0) + 1;
+  });
+  // order by episode: use title if available (e.g. "Ep. 3 — …"), else id
+  const passIds = Object.keys(passCounts).sort((a, b) =>
+    (passageTitles[a] || a).localeCompare(passageTitles[b] || b, undefined, {numeric: true}));
+  passSel.innerHTML = '<option value="">All passages</option>' +
+    passIds.map(id => `<option value="${id}">${esc(passageTitles[id] || id)} (${passCounts[id]})</option>`).join('');
 }
 
 function render() {
   const q = document.getElementById('search').value.trim().toLowerCase();
   const sortMode = document.getElementById('sort-mode').value;
-  let filtered = q ? allCards.filter(c => {
+  const posFilter = document.getElementById('filter-pos').value;
+  const passageFilter = document.getElementById('filter-passage').value;
+  const suspFilter = document.getElementById('filter-susp').value;
+
+  let filtered = allCards.filter(c => {
     const cd = c.card_data || {};
-    return c.item_key.includes(q)
-      || (cd.reading || '').includes(q)
-      || (cd.definition || '').toLowerCase().includes(q)
-      || (cd.sentence_plain || '').includes(q);
-  }) : allCards.slice();
+    // POS filter
+    if (posFilter) {
+      const pos = cd.pos || '(unlabeled)';
+      if (pos !== posFilter) return false;
+    }
+    // Passage filter
+    if (passageFilter && (cd.passage_id || '') !== passageFilter) return false;
+    // Suspension filter
+    if (suspFilter === 'active' && c.suspended) return false;
+    if (suspFilter === 'suspended' && !c.suspended) return false;
+    // Text search — kanji, kana, rōmaji of the reading, or meaning
+    if (q) {
+      const reading = cd.base_reading || cd.reading || '';
+      const hay = [
+        c.item_key,
+        reading,
+        kanaToRomaji(reading),
+        cd.base || '', cd.surface || '',
+        cd.base_definition || '', cd.definition || '',
+        cd.sentence_plain || '',
+      ].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
 
   // Sort
   if (sortMode === 'recent') {
@@ -195,7 +330,10 @@ function render() {
     });
   }
 
-  document.getElementById('count').textContent = `${filtered.length} word${filtered.length !== 1 ? 's' : ''}`;
+  const suspCount = filtered.filter(c => c.suspended).length;
+  document.getElementById('count').textContent =
+    `${filtered.length} word${filtered.length !== 1 ? 's' : ''}` +
+    (suspCount ? ` · ${suspCount} suspended` : '');
 
   const list = document.getElementById('vocab-list');
   if (!filtered.length) {
@@ -216,9 +354,29 @@ function render() {
     const dueStr = due ? due.toLocaleDateString('en-US', {month:'short', day:'numeric'}) : '';
     const matCls = maturityClass(c);
 
-    const kanjiHtml = (cd.kanji_entries || []).map(k =>
-      `<span class="kanji-tag"><span class="kanji-char">${k.character}</span><span class="kanji-meta">#${k.rtk_index} ${k.keyword}</span></span>`
-    ).join('');
+    // Server-computed: every kanji in the word, unlocked or not. Older cards stored
+    // only the then-known kanji, so `c.kanji` is the one to trust.
+    const kanjiList = c.kanji && c.kanji.length ? c.kanji : (cd.kanji_entries || []);
+    const kanjiHtml = kanjiList.map(k => KanjiCard.tag(k)).join('');
+
+    const blocked = c.blocked_kanji || [];
+    const suspBadge = !c.suspended ? ''
+      : c.suspend_mode === 'always'
+        ? '<div class="susp-badge manual">suspended</div>'
+        : `<div class="susp-badge">waiting on ${blocked.join('')}</div>`;
+    const suspWhy = !c.suspended ? '' : `<div class="susp-why">${
+      c.suspend_mode === 'always'
+        ? '<span class="plain">Suspended by hand — it will not come up for review.</span>'
+        : `${blocked.join('')} <span class="plain">${blocked.length > 1 ? 'are' : 'is'} not unlocked yet, so this card is
+           suspended and will not come up for review. It starts automatically once you unlock
+           ${blocked.length > 1 ? 'them' : 'it'}.</span>`}</div>`;
+    const suspBtn = c.suspend_mode === 'never'
+      ? `<button class="btn" onclick="event.stopPropagation();setSuspend(${c.id}, 'auto')">Follow kanji rule</button>`
+      : blocked.length
+        ? `<button class="btn" onclick="event.stopPropagation();setSuspend(${c.id}, 'never')">Study anyway</button>`
+        : c.suspend_mode === 'always'
+          ? `<button class="btn" onclick="event.stopPropagation();setSuspend(${c.id}, 'auto')">Unsuspend</button>`
+          : `<button class="btn" onclick="event.stopPropagation();setSuspend(${c.id}, 'always')">Suspend</button>`;
 
     const audioPath = (cd.passage_id && cd.sentence_idx >= 0)
       ? `/static/audio/${cd.passage_id}/s${cd.sentence_idx}.mp3` : '';
@@ -237,25 +395,29 @@ function render() {
          c.scheduled_days < 180 ? 'mature' : 'master')
       : (c.state || 'new');
 
-    return `<div class="vocab-row${isExpanded ? ' expanded' : ''} ${matCls}" data-id="${c.id}" onclick="toggle(${c.id})">
+    return `<div class="vocab-row${isExpanded ? ' expanded' : ''}${c.suspended ? ' suspended' : ''} ${matCls}" data-id="${c.id}" onclick="toggle(${c.id})">
       <div>
         <div class="vocab-word">${word}</div>
         ${reading ? `<div class="vocab-reading">${reading}</div>` : ''}
+        ${suspBadge}
       </div>
       <div class="vocab-def">${esc(def)}</div>
-      <div class="vocab-state ${c.state}">${stateLabel}${dueStr ? ' · ' + dueStr : ''}</div>
+      <div class="vocab-state ${c.state}">${stateLabel}${c.held ? ' · queued' : dueStr ? ' · ' + dueStr : ''}</div>
       <div class="vocab-detail">
         <button class="btn" style="padding:3px 12px;font-size:0.78rem;margin-bottom:10px" onclick="event.stopPropagation();speakWord('${reading || word}')">▶ pronounce</button>
         <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:0.78rem;margin-bottom:10px">
           <span style="color:var(--muted)">Maturity:</span><span>${matName}${c.scheduled_days != null && c.scheduled_days > 0 ? ` · ${c.scheduled_days}d interval` : ''}</span>
-          <span style="color:var(--muted)">Next due:</span><span>${fmtFull(c.due_at)} <span style="color:var(--muted)">(${daysFromNow(c.due_at)})</span></span>
+          <span style="color:var(--muted)">Next due:</span><span>${c.held ? 'queued — comes back with the daily share'
+            : `${fmtFull(c.due_at)} <span style="color:var(--muted)">(${daysFromNow(c.due_at)})</span>`}</span>
         </div>
         ${kanjiHtml ? `<div class="vocab-kanji-tags">${kanjiHtml}</div>` : ''}
+        ${suspWhy}
         ${cd.sentence_html ? `
           <div class="vocab-sentence">${cd.sentence_html}
             ${audioPath ? `<button class="btn" style="padding:2px 8px;font-size:0.7rem;margin-left:8px" onclick="event.stopPropagation();playAudio('${audioPath}')">▶</button>` : ''}
           </div>` : ''}
         <div class="vocab-actions">
+          ${suspBtn}
           <button class="btn btn-delete" onclick="event.stopPropagation();deleteCard(${c.id}, '${esc(c.item_key)}')">Delete</button>
         </div>
       </div>
@@ -269,12 +431,27 @@ function toggle(id) {
 }
 
 function playAudio(src) {
-  new Audio(src).play().catch(() => {});
+  Sound.play(new Audio(src));
 }
 
 function speakWord(word) {
   if (!word) return;
-  new Audio(`/api/tts/word?text=${encodeURIComponent(word)}`).play().catch(() => {});
+  Sound.play(new Audio(`/api/tts/word?text=${encodeURIComponent(word)}`));
+}
+
+async function setSuspend(id, mode) {
+  const res = await fetch('/api/vocab/suspend', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({card_id: id, mode}),
+  });
+  if (!res.ok) return alert('Failed to change suspension');
+  const data = await res.json();
+  const card = allCards.find(c => c.id === id);
+  if (card) Object.assign(card, {
+    suspended: data.suspended, blocked_kanji: data.blocked_kanji, suspend_mode: data.suspend_mode,
+  });
+  render();
 }
 
 async function deleteCard(id, key) {
